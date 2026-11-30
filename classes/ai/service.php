@@ -68,6 +68,10 @@ class service {
      * @return array Result with keys: success (bool), data (string), message (string), provider (string).
      */
     public static function send(string $prompt, string $description, \context $context): array {
+        global $USER;
+
+        \report_unlocker\local\ai_policy::require_agreed((int) $USER->id);
+
         $lasterror = ['success' => false, 'message' => '', 'data' => '', 'provider' => ''];
 
         if (class_exists(\local_aihub\ai::class)) {

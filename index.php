@@ -46,6 +46,10 @@ $PAGE->requires->js_call_amd('report_unlocker/filters', 'init');
 
 $aiavailable = has_capability('report/unlocker:editconditions', $context) && ai_service::has_ai($context);
 if ($aiavailable) {
+    // The assistant asks for the site's AI usage policy before its first request.
+    $PAGE->requires->js_call_amd('report_unlocker/ai_policy', 'init', [
+        \report_unlocker\local\ai_policy::agreed((int) $USER->id),
+    ]);
     $PAGE->requires->js_call_amd('report_unlocker/ai_chat', 'init', [$id]);
 }
 

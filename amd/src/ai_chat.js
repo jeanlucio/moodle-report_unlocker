@@ -23,6 +23,7 @@
 
 import ajax from 'core/ajax';
 import {getString, getStrings} from 'core/str';
+import {ensure as ensureAiPolicy} from 'report_unlocker/ai_policy';
 
 /** @type {int} Course ID injected from PHP. */
 let courseId = 0;
@@ -93,6 +94,10 @@ const sendMessage = async() => {
     const message = input.value.trim();
 
     if (message === '') {
+        return;
+    }
+
+    if (!await ensureAiPolicy()) {
         return;
     }
 

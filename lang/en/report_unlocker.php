@@ -74,6 +74,7 @@ $string['entryop_nand'] = 'must not match all';
 $string['entryop_nor'] = 'must not match any';
 $string['entryop_or'] = 'must match any';
 $string['entryop_suffix'] = 'of the following:';
+$string['error_aipolicy'] = 'You have not accepted this site\'s AI usage policy yet. Reload the page and accept it to use the AI features.';
 $string['filter'] = 'Filter';
 $string['filterbysection'] = 'Filter by section';
 $string['filterbytype'] = 'Filter by type';

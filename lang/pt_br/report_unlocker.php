@@ -74,6 +74,7 @@ $string['entryop_nand'] = 'não deve combinar tudo';
 $string['entryop_nor'] = 'não deve combinar qualquer';
 $string['entryop_or'] = 'deve combinar qualquer';
 $string['entryop_suffix'] = 'do seguinte:';
+$string['error_aipolicy'] = 'Você ainda não aceitou a política de uso de IA deste site. Recarregue a página e aceite-a para usar os recursos de IA.';
 $string['filter'] = 'Filtrar';
 $string['filterbysection'] = 'Filtrar por seção';
 $string['filterbytype'] = 'Filtrar por tipo';
