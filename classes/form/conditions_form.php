@@ -421,9 +421,8 @@ class conditions_form extends moodleform {
         }
 
         $this->set_default($showcname, (int) ($cond['showc'] ?? 1));
+        // Hidden while the entry's operator is "|" or "!&", by report_unlocker/toggles.
         $mform->setType($showcname, PARAM_INT);
-        $mform->hideIf($showcname, $prefix . '_op', 'eq', '|');
-        $mform->hideIf($showcname, $prefix . '_op', 'eq', '!&');
 
         $this->set_default($removename, 0);
         $mform->setType($removename, PARAM_INT);
@@ -570,7 +569,7 @@ class conditions_form extends moodleform {
      * Renders the editable fields for a user-profile condition.
      *
      * Row 1: field select + operator select + remove checkbox.
-     * Row 2: value text input, hidden via hideIf when operator is 'isempty' or 'isnotempty'.
+     * Row 2: value text input, hidden by report_unlocker/toggles when operator is 'isempty' or 'isnotempty'.
      *
      * @param string $prefix Element name prefix.
      * @param int $index Condition index within the availability array.
@@ -613,7 +612,7 @@ class conditions_form extends moodleform {
             '',
             '&nbsp;&nbsp;'
         );
-        $opselect = $mform->createElement('select', $fnameop, '', $operators);
+        $opselect = $mform->createElement('select', $fnameop, '', $operators, ['data-unlocker-valuerow' => 'grp_' . $fnameval]);
 
         $mform->addGroup(
             [$fieldselect, $oplabel, $opselect, $showcelem, $removeelem],
@@ -637,8 +636,6 @@ class conditions_form extends moodleform {
         );
         $mform->setType($fnameval, PARAM_TEXT);
         $this->set_default($fnameval, $data['v'] ?? '');
-        $mform->hideIf('grp_' . $fnameval, $fnameop, 'eq', 'isempty');
-        $mform->hideIf('grp_' . $fnameval, $fnameop, 'eq', 'isnotempty');
     }
 
     /**
@@ -812,6 +809,9 @@ class conditions_form extends moodleform {
      * @return void
      */
     private function render_op_row(string $prefix, string $op, bool $show): void {
+        // The show checkboxes follow the operator through report_unlocker/toggles instead of hideIf():
+        // the core form dependency manager checks every rule against the whole page on load, which took
+        // several seconds on courses with hundreds of restricted activities.
         $mform    = $this->_form;
         $fname    = $prefix . '_op';
         $showname = $prefix . '_show';
@@ -830,7 +830,7 @@ class conditions_form extends moodleform {
             '',
             get_string('showcondition', 'report_unlocker')
         );
-        $selectelem = $mform->createElement('select', $fname, '', $opts);
+        $selectelem = $mform->createElement('select', $fname, '', $opts, ['data-unlocker-entryop' => $prefix]);
         $suffixelem = $mform->createElement(
             'static',
             'sfx_op_' . $prefix,
@@ -849,7 +849,5 @@ class conditions_form extends moodleform {
         $this->set_default($fname, $validop);
         $mform->setType($showname, PARAM_INT);
         $this->set_default($showname, (int) $show);
-        $mform->hideIf($showname, $fname, 'eq', '&');
-        $mform->hideIf($showname, $fname, 'eq', '!|');
     }
 }

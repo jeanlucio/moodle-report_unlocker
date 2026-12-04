@@ -174,6 +174,35 @@ final class conditions_form_test extends \advanced_testcase {
     }
 
     /**
+     * The operator selects name the fields that report_unlocker/toggles hides: the entry operator
+     * names its prefix, and a profile operator names the group that holds its value input.
+     */
+    public function test_operators_name_the_fields_they_toggle(): void {
+        global $DB;
+        $DB->set_field('course_modules', 'availability', json_encode([
+            'op' => '&',
+            'c' => [['type' => 'profile', 'sf' => 'city', 'op' => 'isempty']],
+            'showc' => [true],
+        ]), ['id' => $this->cmids[1]]);
+        rebuild_course_cache($this->course->id, true);
+
+        $html = $this->build_form()->render();
+        $prefix = 'mod_' . $this->cmids[1];
+
+        $this->assertSame(1, preg_match(
+            '/<select[^>]*name="' . $prefix . '_op"[^>]*data-unlocker-entryop="' . $prefix . '"/',
+            $html
+        ));
+        $this->assertSame(1, preg_match(
+            '/<select[^>]*name="' . $prefix . '_0_profile_op"[^>]*data-unlocker-valuerow="([^"]+)"/',
+            $html,
+            $m
+        ));
+        $this->assertStringContainsString('id="fgroup_id_' . $m[1] . '"', $html);
+        $this->assertStringContainsString('name="' . $prefix . '_0_profile_val"', $html);
+    }
+
+    /**
      * A stored activity that no longer tracks completion keeps its own option, so saving the
      * form does not replace it with another activity.
      */
