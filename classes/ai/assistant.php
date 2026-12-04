@@ -26,6 +26,7 @@ namespace report_unlocker\ai;
 
 use report_unlocker\local\ai_updates;
 use report_unlocker\local\conditions;
+use report_unlocker\local\text;
 
 /**
  * Processes a natural-language teacher request, calls the AI provider,
@@ -279,16 +280,21 @@ class assistant {
             '- Use "update" with an "updates" object to change specific fields of a condition.',
             '- For date conditions, set "datetime" to the new local date and time as "YYYY-MM-DD HH:MM"'
                 . ' (24-hour). Never output a Unix timestamp. Field "d" is ">=" (from) or "<" (until).',
-            '- For grade conditions: fields are "id" (grade item id), "min" (float or null), "max" (float or null).',
+            '- Ids (group, grouping, grade item, course module, PlayerHUD item and class) must be ids that already'
+                . ' appear in the context. Never invent an id: changes to an id that is not an item of the course'
+                . ' are discarded.',
+            '- For grade conditions: fields are "id" (grade item id), "min" (float or null), "max" (float or null).'
+                . ' Bounds are percentages from 0 to 100, and "min" must be lower than "max".',
             '- For group conditions: field "id" is the group id.',
             '- For grouping conditions: field "id" is the grouping id.',
             '- For completion conditions: field "cm" is the course module id, field "e" is the status integer'
                 . ' (0 not complete, 1 complete, 2 complete with pass grade, 3 complete with fail grade).',
             '- For profile conditions: field "op" is one of "contains", "doesnotcontain", "isequalto",'
                 . ' "startswith", "endswith", "isempty", "isnotempty". The comparison "value" is hidden for'
-                . ' privacy and cannot be changed here.',
-            '- For playerhud conditions: fields are "levelval", "itemid", "itemqty", "classid" (integers)'
-                . ' and "itemop" (">=", ">", "<" or "=").',
+                . ' privacy and cannot be changed here, so an operator that compares a value cannot become'
+                . ' "isempty" or "isnotempty", nor the other way round.',
+            '- For playerhud conditions: subtype "level" has "levelval"; subtype "item" has "itemid", "itemqty"'
+                . ' (integers) and "itemop" (">=", ">", "<" or "="); subtype "class" has "classid".',
             '- Do NOT propose changes to "nested" type conditions — they cannot be edited here.',
             '- If the teacher request is ambiguous, propose nothing and explain in "summary".',
             '- Reply ONLY with a valid JSON object. No markdown, no code fences, no extra text.',
@@ -416,8 +422,9 @@ class assistant {
             $secindex[$sec['id']] = $sec;
         }
 
-        $modinfo = get_fast_modinfo($this->courseid);
-        $course  = $modinfo->get_course();
+        $validator = ai_updates::for_course($this->courseid);
+        $modinfo   = get_fast_modinfo($this->courseid);
+        $course    = $modinfo->get_course();
         $sectionnames = [];
         foreach ($modinfo->get_section_info_all() as $section) {
             $sectionnames[(int) $section->section] = get_section_name($course, $section);
@@ -447,7 +454,7 @@ class assistant {
 
             $updates = [];
             if ($change['action'] === 'update') {
-                $updates = ai_updates::clean($condentry['type'], $change['updates'] ?? []);
+                $updates = $validator->clean($condentry, $change['updates'] ?? [], $target === 'module' ? $id : 0);
                 if (empty($updates)) {
                     continue;
                 }
@@ -466,9 +473,9 @@ class assistant {
                 'section_num'     => $sectionnum,
                 'section_name'    => $sectionname,
                 'cond_type'       => $condentry['type'],
-                'cond_summary'    => $this->describe_condition($condentry),
+                'cond_summary'    => $this->describe_condition($condentry, $validator),
                 'new_summary'     => $change['action'] === 'update'
-                    ? $this->describe_updates($condentry, $updates)
+                    ? $this->describe_updates($condentry, $updates, $validator)
                     : '',
                 'updates'         => $updates,
             ];
@@ -481,45 +488,51 @@ class assistant {
      * Returns a short human-readable description of a condition for the preview table.
      *
      * @param array $cond Condition entry.
+     * @param ai_updates $validator Validator for the course, which knows the names of its items.
      * @return string
      */
-    private function describe_condition(array $cond): string {
+    private function describe_condition(array $cond, ai_updates $validator): string {
         $data = $cond['data'];
 
         switch ($cond['type']) {
             case 'date':
-                $dir = ($data['d'] ?? 'from') === 'from'
-                    ? get_string('dateafter', 'report_unlocker')
-                    : get_string('datebefore', 'report_unlocker');
-                $date = userdate((int) ($data['t'] ?? 0), get_string('strftimedatetimeshort', 'langconfig'));
-                return $dir . ': ' . $date;
+                return $this->describe_date((string) ($data['d'] ?? '>='), (int) ($data['t'] ?? 0));
 
             case 'group':
-                return get_string('conditiontype_group', 'report_unlocker') . ' #' . ($data['id'] ?? '?');
+                return get_string('conditiontype_group', 'report_unlocker') . ': '
+                    . $this->describe_id($validator, 'group', 'id', (int) ($data['id'] ?? 0));
 
             case 'grouping':
-                return get_string('conditiontype_grouping', 'report_unlocker') . ' #' . ($data['id'] ?? '?');
+                return get_string('conditiontype_grouping', 'report_unlocker') . ': '
+                    . $this->describe_id($validator, 'grouping', 'id', (int) ($data['id'] ?? 0));
 
             case 'grade':
-                $desc = get_string('conditiontype_grade', 'report_unlocker') . ' #' . ($data['id'] ?? '?');
+                $desc = get_string('conditiontype_grade', 'report_unlocker') . ': '
+                    . $this->describe_id($validator, 'grade', 'id', (int) ($data['id'] ?? 0));
                 if (isset($data['min'])) {
                     $desc .= ' ≥' . $data['min'] . '%';
                 }
                 if (isset($data['max'])) {
-                    $desc .= ' ≤' . $data['max'] . '%';
+                    $desc .= ' <' . $data['max'] . '%';
                 }
                 return $desc;
 
             case 'completion':
-                return get_string('conditiontype_completion', 'report_unlocker') . ' CM#' . ($data['cm'] ?? '?');
+                return get_string('conditiontype_completion', 'report_unlocker') . ': '
+                    . $this->describe_id($validator, 'completion', 'cm', (int) ($data['cm'] ?? 0));
 
             case 'profile':
                 $field = isset($data['sf']) ? $data['sf'] : ($data['cf'] ?? '?');
                 return get_string('conditiontype_profile', 'report_unlocker') . ': ' . $field;
 
             case 'playerhud':
-                return get_string('conditiontype_playerhud', 'report_unlocker')
-                    . ' (' . ($data['subtype'] ?? '?') . ')';
+                $desc = get_string('conditiontype_playerhud', 'report_unlocker') . ' (' . ($data['subtype'] ?? '?') . ')';
+                if (isset($data['itemid'])) {
+                    $desc .= ': ' . $this->describe_id($validator, 'playerhud', 'itemid', (int) $data['itemid']);
+                } else if (isset($data['classid'])) {
+                    $desc .= ': ' . $this->describe_id($validator, 'playerhud', 'classid', (int) $data['classid']);
+                }
+                return $desc;
 
             case 'nested':
                 return get_string('conditiontype_nested', 'report_unlocker');
@@ -532,31 +545,70 @@ class assistant {
     /**
      * Returns a short human-readable description of the proposed new value for an update.
      *
-     * Date conditions render the resulting date/time; other fields are listed as
-     * "field=value" pairs so the teacher can verify the change before applying.
+     * Date conditions render the resulting direction and date/time; other fields are listed as
+     * "field=value" pairs, with the name of the item an id refers to, so the teacher can verify
+     * the change before applying.
      *
      * @param array $cond The current condition entry.
      * @param array $updates The proposed updates (already normalised, dates as "t").
+     * @param ai_updates $validator Validator for the course, which knows the names of its items.
      * @return string
      */
-    private function describe_updates(array $cond, array $updates): string {
+    private function describe_updates(array $cond, array $updates, ai_updates $validator): string {
         if (empty($updates)) {
             return '';
         }
 
-        if ($cond['type'] === 'date' && isset($updates['t'])) {
-            return userdate((int) $updates['t'], get_string('strftimedatetimeshort', 'langconfig'));
+        if ($cond['type'] === 'date') {
+            return $this->describe_date(
+                (string) ($updates['d'] ?? $cond['data']['d'] ?? '>='),
+                (int) ($updates['t'] ?? $cond['data']['t'] ?? 0)
+            );
         }
 
         $bits = [];
         foreach ($updates as $field => $value) {
-            if (is_bool($value)) {
-                $value = $value ? '1' : '0';
-            } else if (is_null($value)) {
+            if (is_null($value)) {
                 $value = '∅';
+            } else if (is_int($value) && $validator->get_name($cond['type'], $field, $value) !== null) {
+                $value = $this->describe_id($validator, $cond['type'], $field, $value);
             }
             $bits[] = $field . '=' . $value;
         }
         return implode(', ', $bits);
+    }
+
+    /**
+     * Describes a date condition: its direction and its date and time.
+     *
+     * @param string $direction The stored direction, ">=" (from) or "<" (until).
+     * @param int $time The timestamp.
+     * @return string
+     */
+    private function describe_date(string $direction, int $time): string {
+        $label = $direction === '<'
+            ? get_string('datebefore', 'report_unlocker')
+            : get_string('dateafter', 'report_unlocker');
+        return $label . ': ' . userdate($time, get_string('strftimedatetimeshort', 'langconfig'));
+    }
+
+    /**
+     * Describes the course item an id field refers to by its name, keeping the id.
+     *
+     * @param ai_updates $validator Validator for the course, which knows the names of its items.
+     * @param string $type Condition type.
+     * @param string $field Field name.
+     * @param int $id The id.
+     * @return string The name and the id, or only the id when the item is not in the course.
+     */
+    private function describe_id(ai_updates $validator, string $type, string $field, int $id): string {
+        if ($type === 'completion' && $id === \availability_completion\condition::OPTION_PREVIOUS) {
+            return get_string('option_previous', 'availability_completion');
+        }
+        $name = $validator->get_name($type, $field, $id);
+        if ($name === null) {
+            return '#' . $id;
+        }
+        return text::plain_string($name, \context_course::instance($this->courseid)) . ' (#' . $id . ')';
     }
 }

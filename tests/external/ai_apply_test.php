@@ -138,6 +138,59 @@ final class ai_apply_test extends \advanced_testcase {
     }
 
     /**
+     * Changes that would break a condition are not written: a group of another course, a profile
+     * operator that would need the hidden value, and a backward grade range. A valid change in the
+     * same request is still applied.
+     */
+    public function test_changes_that_would_break_a_condition_are_not_written(): void {
+        $this->resetAfterTest();
+        $other   = $this->getDataGenerator()->create_course();
+        $foreign = $this->getDataGenerator()->create_group(['courseid' => $other->id]);
+
+        [$course, $cmid] = $this->create_course_with_conditions([]);
+        $group = $this->getDataGenerator()->create_group(['courseid' => $course->id]);
+        $stored = [
+            ['type' => 'group', 'id' => (int) $group->id],
+            ['type' => 'profile', 'sf' => 'department', 'op' => 'contains', 'v' => 'Sales'],
+            ['type' => 'grade', 'id' => 7, 'min' => 40, 'max' => 80],
+            ['type' => 'date', 'd' => '>=', 't' => 1000000],
+        ];
+        $this->set_conditions($cmid, $stored);
+
+        $this->apply($course->id, [
+            ['target' => 'module', 'id' => $cmid, 'condition_index' => 0, 'action' => 'update',
+                'updates' => ['id' => (int) $foreign->id]],
+            ['target' => 'module', 'id' => $cmid, 'condition_index' => 1, 'action' => 'update',
+                'updates' => ['op' => 'isempty']],
+            ['target' => 'module', 'id' => $cmid, 'condition_index' => 2, 'action' => 'update',
+                'updates' => ['min' => 90]],
+            ['target' => 'module', 'id' => $cmid, 'condition_index' => 3, 'action' => 'update',
+                'updates' => ['t' => 2000000]],
+        ]);
+
+        $stored[3]['t'] = 2000000;
+        $this->assertSame($stored, $this->get_conditions($cmid));
+    }
+
+    /**
+     * Replaces the top-level conditions of an activity.
+     *
+     * @param int $cmid Course module ID.
+     * @param array $conditions Top-level conditions.
+     */
+    private function set_conditions(int $cmid, array $conditions): void {
+        global $DB;
+
+        $DB->set_field(
+            'course_modules',
+            'availability',
+            json_encode(['op' => '&', 'c' => $conditions, 'showc' => array_fill(0, count($conditions), true)]),
+            ['id' => $cmid]
+        );
+        rebuild_course_cache((int) $DB->get_field('course_modules', 'course', ['id' => $cmid]), true);
+    }
+
+    /**
      * Creates a course with one activity restricted by the given conditions, and logs in an editing teacher.
      *
      * @param array $conditions Top-level conditions of the activity.

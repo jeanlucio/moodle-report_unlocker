@@ -22,7 +22,10 @@ thresholds, completion requirements, PlayerHUD settings). The value of a user-pr
 restriction (for example an e-mail address or ID number in "ID number is 2024123") is never
 sent: the AI sees a placeholder, cannot change that value, and the stored value is always
 kept. The assistant panel tells the teacher what is sent. It generates a preview and applies
-nothing without explicit confirmation.
+nothing without explicit confirmation. The AI's reply is treated as untrusted: each proposed
+change is checked on the server, both before the preview and again before it is written. Ids
+must be items of the course, grade ranges must lie between 0 and 100 with the minimum below the
+maximum, and a change that would leave a restriction unreadable by Moodle is dropped.
 
 The plugin does not call the AI provider itself: the request goes through `core_ai` or the AI
 Hub, whose own Privacy API declarations cover the external destination and the request log.

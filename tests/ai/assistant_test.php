@@ -128,6 +128,41 @@ final class assistant_test extends \advanced_testcase {
     }
 
     /**
+     * The preview names the course items a condition refers to, and shows a "from" date as "from".
+     */
+    public function test_preview_names_items_and_date_direction(): void {
+        $this->resetAfterTest();
+        global $DB;
+
+        $course = $this->getDataGenerator()->create_course();
+        $mod    = $this->getDataGenerator()->create_module('assign', ['course' => $course->id]);
+        $first  = $this->getDataGenerator()->create_group(['courseid' => $course->id, 'name' => 'Class A & B']);
+        $second = $this->getDataGenerator()->create_group(['courseid' => $course->id, 'name' => 'Class C']);
+        $DB->set_field('course_modules', 'availability', json_encode([
+            'op' => '&',
+            'c' => [
+                ['type' => 'group', 'id' => (int) $first->id],
+                ['type' => 'date', 'd' => '>=', 't' => 1000000],
+            ],
+            'showc' => [true, true],
+        ]), ['id' => $mod->cmid]);
+        rebuild_course_cache($course->id, true);
+
+        $assistant = new assistant($course->id);
+        $buildpreview = new \ReflectionMethod($assistant, 'build_preview');
+        $rows = $buildpreview->invoke($assistant, [
+            ['target' => 'module', 'id' => (int) $mod->cmid, 'condition_index' => 0, 'action' => 'update',
+                'updates' => ['id' => (int) $second->id]],
+            ['target' => 'module', 'id' => (int) $mod->cmid, 'condition_index' => 1, 'action' => 'delete'],
+        ]);
+
+        $group = get_string('conditiontype_group', 'report_unlocker');
+        $this->assertSame($group . ': Class A & B (#' . $first->id . ')', $rows[0]['cond_summary']);
+        $this->assertSame('id=Class C (#' . $second->id . ')', $rows[0]['new_summary']);
+        $this->assertStringStartsWith(get_string('dateafter', 'report_unlocker') . ':', $rows[1]['cond_summary']);
+    }
+
+    /**
      * Data provider for test_datetime_to_timestamp().
      *
      * @return array

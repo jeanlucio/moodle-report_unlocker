@@ -26,6 +26,7 @@ require(__DIR__ . '/../../config.php');
 require_once($CFG->libdir . '/formslib.php');
 
 use report_unlocker\ai\service as ai_service;
+use report_unlocker\form\conditions_form;
 use report_unlocker\local\condition_writer;
 use report_unlocker\local\conditions;
 
@@ -64,7 +65,7 @@ $completioncms  = conditions::get_cms_with_completion($id);
 $profilefields  = conditions::get_profile_fields();
 $playerhuddata  = conditions::get_playerhud_data($id);
 
-$mform = new \report_unlocker\form\conditions_form(null, [
+$mform = new conditions_form(null, [
     'courseid'      => $id,
     'modules'       => $moduleentries,
     'sections'      => $sectionentries,
@@ -129,12 +130,10 @@ if ($fromform = $mform->get_data()) {
                     if (property_exists($fromform, $fid)) {
                         $gradeupdate = ['id' => (int) $fromform->$fid];
                         if (property_exists($fromform, $fmin)) {
-                            $minraw = trim((string) $fromform->$fmin);
-                            $gradeupdate['min'] = $minraw !== '' ? (float) $minraw : null;
+                            $gradeupdate['min'] = conditions_form::parse_percent((string) $fromform->$fmin);
                         }
                         if (property_exists($fromform, $fmax)) {
-                            $maxraw = trim((string) $fromform->$fmax);
-                            $gradeupdate['max'] = $maxraw !== '' ? (float) $maxraw : null;
+                            $gradeupdate['max'] = conditions_form::parse_percent((string) $fromform->$fmax);
                         }
                         $updates[$index] = $gradeupdate;
                     }
@@ -305,12 +304,10 @@ if ($fromform = $mform->get_data()) {
                     if (property_exists($fromform, $fid)) {
                         $gradeupdate = ['id' => (int) $fromform->$fid];
                         if (property_exists($fromform, $fmin)) {
-                            $minraw = trim((string) $fromform->$fmin);
-                            $gradeupdate['min'] = $minraw !== '' ? (float) $minraw : null;
+                            $gradeupdate['min'] = conditions_form::parse_percent((string) $fromform->$fmin);
                         }
                         if (property_exists($fromform, $fmax)) {
-                            $maxraw = trim((string) $fromform->$fmax);
-                            $gradeupdate['max'] = $maxraw !== '' ? (float) $maxraw : null;
+                            $gradeupdate['max'] = conditions_form::parse_percent((string) $fromform->$fmax);
                         }
                         $updates[$index] = $gradeupdate;
                     }

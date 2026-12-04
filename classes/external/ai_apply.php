@@ -113,17 +113,18 @@ class ai_apply extends external_api {
             }
         }
 
-        $moduletypes  = self::get_condition_types('course_modules', $courseid, array_keys($grouped['module']));
-        $sectiontypes = self::get_condition_types('course_sections', $courseid, array_keys($grouped['section']));
+        $moduleconds  = self::get_conditions('course_modules', $courseid, array_keys($grouped['module']));
+        $sectionconds = self::get_conditions('course_sections', $courseid, array_keys($grouped['section']));
+        $validator    = ai_updates::for_course($courseid);
 
         $moduleupdates = [];
         foreach ($grouped['module'] as $cmid => $entry) {
-            if (!isset($moduletypes[$cmid])) {
+            if (!isset($moduleconds[$cmid])) {
                 continue;
             }
             $moduleupdates[] = [
                 'cmid'         => $cmid,
-                'updates'      => self::clean_updates($entry['updates'], $moduletypes[$cmid]),
+                'updates'      => self::clean_updates($validator, $entry['updates'], $moduleconds[$cmid], $cmid),
                 'removals'     => $entry['removals'],
                 'op'           => null,
                 'showcupdates' => [],
@@ -133,12 +134,12 @@ class ai_apply extends external_api {
 
         $sectionupdates = [];
         foreach ($grouped['section'] as $sectionid => $entry) {
-            if (!isset($sectiontypes[$sectionid])) {
+            if (!isset($sectionconds[$sectionid])) {
                 continue;
             }
             $sectionupdates[] = [
                 'sectionid'    => $sectionid,
-                'updates'      => self::clean_updates($entry['updates'], $sectiontypes[$sectionid]),
+                'updates'      => self::clean_updates($validator, $entry['updates'], $sectionconds[$sectionid]),
                 'removals'     => $entry['removals'],
                 'op'           => null,
                 'showcupdates' => [],
@@ -153,16 +154,16 @@ class ai_apply extends external_api {
     }
 
     /**
-     * Returns the type of every top-level condition of the given modules or sections of a course.
+     * Returns every top-level condition of the given modules or sections of a course.
      *
      * Records from another course are left out, so their changes are dropped.
      *
      * @param string $table Either 'course_modules' or 'course_sections'.
      * @param int $courseid Course ID.
      * @param int[] $ids Module or section IDs.
-     * @return array Map of id => [condition index => type].
+     * @return array Map of id => [condition index => condition from conditions::parse_all()].
      */
-    private static function get_condition_types(string $table, int $courseid, array $ids): array {
+    private static function get_conditions(string $table, int $courseid, array $ids): array {
         global $DB;
 
         if (!in_array($table, ['course_modules', 'course_sections'], true)) {
@@ -179,30 +180,32 @@ class ai_apply extends external_api {
             $params
         );
 
-        $types = [];
+        $conds = [];
         foreach ($records as $record) {
-            $types[(int) $record->id] = [];
+            $conds[(int) $record->id] = [];
             foreach (conditions::parse_all($record->availability) as $cond) {
-                $types[(int) $record->id][$cond['index']] = $cond['type'];
+                $conds[(int) $record->id][$cond['index']] = $cond;
             }
         }
-        return $types;
+        return $conds;
     }
 
     /**
-     * Keeps, for each condition, only the updates its type allows.
+     * Keeps, for each condition, only the valid updates (see ai_updates::clean()).
      *
+     * @param ai_updates $validator Validator for the course.
      * @param array $updates Map of condition index => [field => value].
-     * @param array $types Map of condition index => type.
+     * @param array $conds Map of condition index => stored condition.
+     * @param int $cmid The course module the conditions restrict, or 0 for a section.
      * @return array Map of condition index => [field => value], without empty entries.
      */
-    private static function clean_updates(array $updates, array $types): array {
+    private static function clean_updates(ai_updates $validator, array $updates, array $conds, int $cmid = 0): array {
         $clean = [];
         foreach ($updates as $index => $fields) {
-            if (!isset($types[$index])) {
+            if (!isset($conds[$index])) {
                 continue;
             }
-            $fields = ai_updates::clean($types[$index], $fields);
+            $fields = $validator->clean($conds[$index], $fields, $cmid);
             if (!empty($fields)) {
                 $clean[$index] = $fields;
             }

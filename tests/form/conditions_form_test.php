@@ -240,6 +240,59 @@ final class conditions_form_test extends \advanced_testcase {
     }
 
     /**
+     * Data provider for test_grade_range_validation().
+     *
+     * @return array Data sets of [minimum, maximum, removed, expected error string key or null].
+     */
+    public static function grade_range_provider(): array {
+        return [
+            'both empty' => ['', '', 0, null],
+            'decimal comma' => ['7,5', '', 0, null],
+            'decimal point' => ['', '99.5', 0, null],
+            'not a number' => ['abc', '', 0, 'error_invalidnumber'],
+            'above 100' => ['', '120', 0, 'error_invalidnumber'],
+            'negative' => ['-5', '', 0, 'error_invalidnumber'],
+            'backward range' => ['80', '50', 0, 'error_backwardrange'],
+            'equal bounds' => ['50', '50', 0, 'error_backwardrange'],
+            'removed condition is not checked' => ['abc', '', 1, null],
+        ];
+    }
+
+    /**
+     * Grade bounds are checked as the core grade condition form checks them, on the row of the
+     * condition; a condition being removed is not checked.
+     *
+     * @dataProvider grade_range_provider
+     * @param string $min Typed minimum.
+     * @param string $max Typed maximum.
+     * @param int $removed Whether the condition's remove box is ticked.
+     * @param string|null $error Expected error string key in availability_grade, or null for none.
+     */
+    public function test_grade_range_validation(string $min, string $max, int $removed, ?string $error): void {
+        $prefix = 'mod_' . $this->cmids[1] . '_0';
+        $errors = $this->build_form()->validation([
+            'id' => $this->course->id,
+            $prefix . '_grade' => 7,
+            $prefix . '_grade_min' => $min,
+            $prefix . '_grade_max' => $max,
+            $prefix . '_remove' => $removed,
+        ], []);
+
+        $expected = $error === null ? [] : ['grp_' . $prefix . '_grade_min' => get_string($error, 'availability_grade')];
+        $this->assertSame($expected, $errors);
+    }
+
+    /**
+     * A decimal comma is read as the decimal separator, not dropped: "7,5" is 7.5, not 7.
+     */
+    public function test_grade_bound_with_decimal_comma_is_read(): void {
+        $this->assertSame(7.5, conditions_form::parse_percent(' 7,5 '));
+        $this->assertSame(100.0, conditions_form::parse_percent('100'));
+        $this->assertNull(conditions_form::parse_percent(''));
+        $this->assertFalse(conditions_form::parse_percent('1e2'));
+    }
+
+    /**
      * The operator selects name the fields that report_unlocker/toggles hides: the entry operator
      * names its prefix, and a profile operator names the group that holds its value input.
      */

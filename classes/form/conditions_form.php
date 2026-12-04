@@ -173,6 +173,61 @@ class conditions_form extends moodleform {
     }
 
     /**
+     * Checks the grade ranges the way the core grade condition form does.
+     *
+     * Each bound is empty or a percentage from 0 to 100, and the minimum must be lower than the
+     * maximum. A bound that cannot be read would otherwise be saved as 0, and a backward range
+     * blocks the activity for everyone.
+     *
+     * @param array $data Submitted data.
+     * @param array $files Submitted files.
+     * @return array Errors, keyed by element name.
+     */
+    public function validation($data, $files): array {
+        $errors = parent::validation($data, $files);
+
+        foreach ($data as $name => $value) {
+            if (!str_ends_with((string) $name, '_grade_min')) {
+                continue;
+            }
+            $condprefix = substr($name, 0, -strlen('_grade_min'));
+            if (!empty($data[$condprefix . '_remove'])) {
+                continue;
+            }
+            $min = self::parse_percent((string) $value);
+            $max = self::parse_percent((string) ($data[$condprefix . '_grade_max'] ?? ''));
+            if ($min === false || $max === false) {
+                $errors['grp_' . $name] = get_string('error_invalidnumber', 'availability_grade');
+            } else if ($min !== null && $max !== null && $min >= $max) {
+                $errors['grp_' . $name] = get_string('error_backwardrange', 'availability_grade');
+            }
+        }
+
+        return $errors;
+    }
+
+    /**
+     * Reads a grade bound typed in the report.
+     *
+     * Accepts what the core grade condition form accepts: digits with an optional decimal part
+     * after a point or a comma, from 0 to 100.
+     *
+     * @param string $raw The typed value.
+     * @return float|false|null The percentage, null when empty, or false when it is not a valid percentage.
+     */
+    public static function parse_percent(string $raw): float|false|null {
+        $raw = trim($raw);
+        if ($raw === '') {
+            return null;
+        }
+        if (!preg_match('/^[0-9]+([.,][0-9]+)?$/', $raw)) {
+            return false;
+        }
+        $value = (float) str_replace(',', '.', $raw);
+        return $value > 100 ? false : $value;
+    }
+
+    /**
      * Records the default value of a field; definition() applies them all at once.
      *
      * @param string $name Element name.
