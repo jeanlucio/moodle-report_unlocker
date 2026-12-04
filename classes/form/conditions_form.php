@@ -24,8 +24,10 @@
 
 namespace report_unlocker\form;
 
+use core_text;
 use html_writer;
 use moodleform;
+use report_unlocker\local\text;
 
 /**
  * Renders edit controls and a remove checkbox for every access condition in the course.
@@ -69,6 +71,7 @@ class conditions_form extends moodleform {
         $mform = $this->_form;
 
         $courseid       = (int) $this->_customdata['courseid'];
+        $context        = \context_course::instance($courseid);
         $moduleentries  = $this->_customdata['modules'];
         $sectionentries = $this->_customdata['sections'];
         $groups         = $this->_customdata['groups'];
@@ -108,12 +111,16 @@ class conditions_form extends moodleform {
                 $mform->addElement('html', html_writer::start_tag('div', [
                     'class'        => 'report-unlocker-entry',
                     'data-section' => (string) $mc['sectionnum'],
-                    'data-name'    => strtolower(strip_tags(format_string($mc['name']))),
+                    'data-name'    => core_text::strtolower(text::plain_string($mc['name'], $context)),
                     'data-types'   => implode(',', $mc['types']),
                 ]));
                 $mform->addElement(
                     'html',
-                    html_writer::tag('h5', format_string($mc['name']), ['class' => 'report-unlocker-entry-title'])
+                    html_writer::tag(
+                        'h5',
+                        format_string($mc['name'], true, ['context' => $context]),
+                        ['class' => 'report-unlocker-entry-title']
+                    )
                 );
                 $this->render_op_row('mod_' . $mc['id'], $mc['op'] ?? '&', (bool) ($mc['show'] ?? true));
 
@@ -142,12 +149,16 @@ class conditions_form extends moodleform {
                 $mform->addElement('html', html_writer::start_tag('div', [
                     'class'        => 'report-unlocker-entry',
                     'data-section' => (string) $sc['sectionnum'],
-                    'data-name'    => strtolower(strip_tags(format_string($sc['name']))),
+                    'data-name'    => core_text::strtolower(text::plain_string($sc['name'], $context)),
                     'data-types'   => implode(',', $sc['types']),
                 ]));
                 $mform->addElement(
                     'html',
-                    html_writer::tag('h5', format_string($sc['name']), ['class' => 'report-unlocker-entry-title'])
+                    html_writer::tag(
+                        'h5',
+                        format_string($sc['name'], true, ['context' => $context]),
+                        ['class' => 'report-unlocker-entry-title']
+                    )
                 );
                 $this->render_op_row('sec_' . $sc['id'], $sc['op'] ?? '&', (bool) ($sc['show'] ?? true));
 
@@ -308,6 +319,19 @@ class conditions_form extends moodleform {
     }
 
     /**
+     * Escapes the labels of select options.
+     *
+     * The core select templates print option labels as HTML, while the course lists hold plain
+     * text (report_unlocker/option_lists inserts the same names as text).
+     *
+     * @param array $options Map of value => plain-text label.
+     * @return array Map of value => HTML label.
+     */
+    private static function html_labels(array $options): array {
+        return array_map('s', $options);
+    }
+
+    /**
      * Adds the stored value as its own option when it is missing from the options.
      *
      * A select always submits one of its options: without this, a stored value the list does not
@@ -399,11 +423,11 @@ class conditions_form extends moodleform {
             case 'group':
                 $fieldname  = $prefix . '_' . $index . '_group';
                 $groupid    = (int) ($data['id'] ?? 0);
-                $selectelem = $mform->createElement('select', $fieldname, '', self::keep_current(
+                $selectelem = $mform->createElement('select', $fieldname, '', self::html_labels(self::keep_current(
                     $groupoptions,
                     $groupid,
                     get_string('groupnotfound', 'report_unlocker', $groupid)
-                ));
+                )));
                 $mform->addGroup(
                     [$selectelem, $showcelem, $removeelem],
                     'grp_' . $fieldname,
@@ -418,11 +442,11 @@ class conditions_form extends moodleform {
             case 'grouping':
                 $fieldname  = $prefix . '_' . $index . '_grouping';
                 $groupingid = (int) ($data['id'] ?? 0);
-                $selectelem = $mform->createElement('select', $fieldname, '', self::keep_current(
+                $selectelem = $mform->createElement('select', $fieldname, '', self::html_labels(self::keep_current(
                     $groupingoptions,
                     $groupingid,
                     get_string('groupingnotfound', 'report_unlocker', $groupingid)
-                ));
+                )));
                 $mform->addGroup(
                     [$selectelem, $showcelem, $removeelem],
                     'grp_' . $fieldname,
@@ -546,7 +570,13 @@ class conditions_form extends moodleform {
             get_string('nogradeitems', 'report_unlocker'),
             get_string('gradeitemnotfound', 'report_unlocker', $gradeitemid)
         );
-        $selectelem = $mform->createElement('select', $fnameid, '', $gradeopts, ['data-unlocker-list' => 'grade']);
+        $selectelem = $mform->createElement(
+            'select',
+            $fnameid,
+            '',
+            self::html_labels($gradeopts),
+            ['data-unlocker-list' => 'grade']
+        );
 
         $mform->addGroup(
             [$selectelem, $showcelem, $removeelem],
@@ -630,7 +660,13 @@ class conditions_form extends moodleform {
                 : get_string('activitynotfound', 'report_unlocker', $currentcm)
         );
 
-        $cmselect    = $mform->createElement('select', $fnamecm, '', $cmopts, ['data-unlocker-list' => 'completion']);
+        $cmselect    = $mform->createElement(
+            'select',
+            $fnamecm,
+            '',
+            self::html_labels($cmopts),
+            ['data-unlocker-list' => 'completion']
+        );
         $statelabel  = $mform->createElement(
             'static',
             'lbl_cst_' . $prefix . '_' . $index,
@@ -707,7 +743,10 @@ class conditions_form extends moodleform {
                 substr($currentfield, 3)
             );
         }
-        $fieldselect = $mform->createElement('selectgroups', $fnamefield, '', $profilefields);
+        $fieldselect = $mform->createElement('selectgroups', $fnamefield, '', array_map(
+            fn(array $options): array => self::html_labels($options),
+            $profilefields
+        ));
         $oplabel     = $mform->createElement(
             'static',
             'lbl_op_' . $prefix . '_' . $index,
@@ -811,7 +850,7 @@ class conditions_form extends moodleform {
                     '='  => get_string('itemop_eq', 'report_unlocker'),
                 ];
 
-                $itemselect = $mform->createElement('select', $fnameitemid, '', $itemopts);
+                $itemselect = $mform->createElement('select', $fnameitemid, '', self::html_labels($itemopts));
                 $qtylabel   = $mform->createElement(
                     'static',
                     'lbl_qty_' . $prefix . '_' . $index,
@@ -851,7 +890,7 @@ class conditions_form extends moodleform {
                     );
                 }
 
-                $classselect = $mform->createElement('select', $fnameclassid, '', $classopts);
+                $classselect = $mform->createElement('select', $fnameclassid, '', self::html_labels($classopts));
                 $mform->addGroup(
                     [$classselect, $showcelem, $removeelem],
                     'grp_' . $fnameclassid,

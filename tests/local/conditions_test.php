@@ -603,4 +603,54 @@ final class conditions_test extends \advanced_testcase {
         // With no custom fields, the result should have exactly one optgroup.
         $this->assertCount(1, $result);
     }
+
+    /**
+     * Data provider: both values of the formatstringstriptags setting.
+     *
+     * @return array
+     */
+    public static function striptags_provider(): array {
+        return ['tags stripped' => [1], 'tags kept' => [0]];
+    }
+
+    /**
+     * The course lists hold plain text, with filters such as multilang applied: each page that
+     * shows them escapes them once.
+     *
+     * @dataProvider striptags_provider
+     * @param int $striptags Value of the formatstringstriptags setting.
+     */
+    public function test_lists_return_plain_text(int $striptags): void {
+        global $CFG, $DB;
+        $this->resetAfterTest();
+        $CFG->enablecompletion = 1;
+        set_config('formatstringstriptags', $striptags);
+        filter_set_global_state('multilang', TEXTFILTER_ON);
+        filter_set_applies_to_strings('multilang', true);
+        \filter_manager::reset_caches();
+
+        $multilang = '<span lang="en" class="multilang">Alpha</span><span lang="xx" class="multilang">Alfa</span> & co';
+        $generator = $this->getDataGenerator();
+        $course    = $generator->create_course(['enablecompletion' => 1]);
+        $group     = $generator->create_group(['courseid' => $course->id, 'name' => $multilang]);
+        $grouping  = $generator->create_grouping(['courseid' => $course->id, 'name' => 'Set A & B']);
+        $page      = $generator->create_module('page', [
+            'course' => $course->id, 'name' => 'Quiz & review', 'completion' => 1,
+        ]);
+        $gradeitem = $generator->create_grade_item(['courseid' => $course->id, 'itemname' => 'Essay & oral']);
+        $DB->set_field('course_sections', 'name', 'Unit 1 & 2', ['course' => $course->id, 'section' => 1]);
+        $field = $generator->create_custom_profile_field([
+            'datatype' => 'text', 'shortname' => 'code', 'name' => 'Code & ID',
+        ]);
+        rebuild_course_cache($course->id, true);
+
+        $this->assertSame('Alpha & co', conditions::get_groups($course->id)[$group->id]);
+        $this->assertSame('Set A & B', conditions::get_groupings($course->id)[$grouping->id]);
+        $this->assertSame('Quiz & review', conditions::get_cms_with_completion($course->id)[$page->cmid]);
+        $this->assertSame('Essay & oral', conditions::get_grade_items($course->id)[$gradeitem->id]);
+        $sections = array_column(conditions::get_filter_sections($course->id), 'name', 'num');
+        $this->assertSame('Unit 1 & 2', $sections[1]);
+        $profile = conditions::get_profile_fields();
+        $this->assertSame('Code & ID', $profile[get_string('profilecustomfields', 'report_unlocker')]['cf:' . $field->shortname]);
+    }
 }

@@ -615,6 +615,6 @@ class assistant {
         if ($name === null) {
             return '#' . $id;
         }
-        return text::plain_string($name, \context_course::instance($this->courseid)) . ' (#' . $id . ')';
+        return $name . ' (#' . $id . ')';
     }
 }

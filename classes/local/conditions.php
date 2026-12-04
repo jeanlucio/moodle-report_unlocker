@@ -90,17 +90,19 @@ class conditions {
      * Returns all course sections for the section filter dropdown.
      *
      * @param int $courseid The course ID.
-     * @return array List of sections with keys: num, name.
+     * @return array List of sections with keys: num, name (plain text).
      */
     public static function get_filter_sections(int $courseid): array {
         $modinfo = get_fast_modinfo($courseid);
         $course  = $modinfo->get_course();
+        $context = \context_course::instance($courseid);
         $results = [];
 
         foreach ($modinfo->get_section_info_all() as $section) {
+            // The format returns the name formatted, as HTML; the template escapes it again.
             $results[] = [
                 'num'  => $section->section,
-                'name' => get_section_name($course, $section),
+                'name' => text::plain_string(get_section_name($course, $section), $context),
             ];
         }
 
@@ -111,13 +113,14 @@ class conditions {
      * Returns all groups available in the course, keyed by group ID.
      *
      * @param int $courseid The course ID.
-     * @return array Map of group id => group name.
+     * @return array Map of group id => group name (plain text).
      */
     public static function get_groups(int $courseid): array {
-        $groups = groups_get_all_groups($courseid);
-        $result = [];
+        $groups  = groups_get_all_groups($courseid);
+        $context = \context_course::instance($courseid);
+        $result  = [];
         foreach ($groups as $group) {
-            $result[$group->id] = $group->name;
+            $result[$group->id] = text::plain_string($group->name, $context);
         }
         return $result;
     }
@@ -126,13 +129,14 @@ class conditions {
      * Returns all groupings available in the course, keyed by grouping ID.
      *
      * @param int $courseid The course ID.
-     * @return array Map of grouping id => grouping name.
+     * @return array Map of grouping id => grouping name (plain text).
      */
     public static function get_groupings(int $courseid): array {
         $groupings = groups_get_all_groupings($courseid);
-        $result = [];
+        $context   = \context_course::instance($courseid);
+        $result    = [];
         foreach ($groupings as $grouping) {
-            $result[$grouping->id] = $grouping->name;
+            $result[$grouping->id] = text::plain_string($grouping->name, $context);
         }
         return $result;
     }
@@ -144,7 +148,7 @@ class conditions {
      * explicit itemname, the activity name is resolved via modinfo.
      *
      * @param int $courseid The course ID.
-     * @return array Map of grade_item id => display name.
+     * @return array Map of grade_item id => display name (plain text).
      */
     public static function get_grade_items(int $courseid): array {
         global $DB;
@@ -161,6 +165,7 @@ class conditions {
 
         $items   = $DB->get_records_sql($sql, ['courseid' => $courseid]);
         $modinfo = get_fast_modinfo($courseid);
+        $context = \context_course::instance($courseid);
         $result  = [];
 
         foreach ($items as $item) {
@@ -196,7 +201,7 @@ class conditions {
             }
 
             if ($name !== null) {
-                $result[$item->id] = $name;
+                $result[$item->id] = text::plain_string($name, $context);
             }
         }
 
@@ -207,10 +212,11 @@ class conditions {
      * Returns all course modules that have completion tracking enabled, keyed by CM ID.
      *
      * @param int $courseid The course ID.
-     * @return array Map of cm id => activity name.
+     * @return array Map of cm id => activity name (plain text).
      */
     public static function get_cms_with_completion(int $courseid): array {
         $modinfo = get_fast_modinfo($courseid);
+        $context = \context_course::instance($courseid);
         $result  = [];
 
         foreach ($modinfo->cms as $cm) {
@@ -220,7 +226,7 @@ class conditions {
             if (!empty($cm->deletioninprogress)) {
                 continue;
             }
-            $result[$cm->id] = $cm->name;
+            $result[$cm->id] = text::plain_string($cm->name, $context);
         }
 
         return $result;
@@ -234,7 +240,7 @@ class conditions {
      * can determine which JSON key (sf vs cf) to write without a separate field type
      * selector.  Returns a nested array suitable for Moodle select optgroups.
      *
-     * @return array Nested array: [optgroup_label => [value => label]].
+     * @return array Nested array: [optgroup_label => [value => label]], labels in plain text.
      */
     public static function get_profile_fields(): array {
         global $DB;
@@ -250,8 +256,9 @@ class conditions {
 
         $customrows = $DB->get_records('user_info_field', null, 'sortorder, name', 'id, shortname, name');
         $cffields   = [];
+        $context    = \context_system::instance();
         foreach ($customrows as $cf) {
-            $cffields['cf:' . $cf->shortname] = $cf->name;
+            $cffields['cf:' . $cf->shortname] = text::plain_string($cf->name, $context);
         }
 
         $stdfieldslabel  = get_string('profilestandardfields', 'report_unlocker');
@@ -274,7 +281,8 @@ class conditions {
      * If no block is found, both lists are empty. Only enabled items are included.
      *
      * @param int $courseid The course ID.
-     * @return array Associative array with keys 'items' ([id => name]) and 'classes' ([id => name]).
+     * @return array Associative array with keys 'items' ([id => name]) and 'classes' ([id => name]),
+     *               names in plain text.
      */
     public static function get_playerhud_data(int $courseid): array {
         global $DB;
@@ -302,7 +310,7 @@ class conditions {
         );
         $items = [];
         foreach ($itemrows as $item) {
-            $items[$item->id] = $item->name;
+            $items[$item->id] = text::plain_string($item->name, $context);
         }
 
         $classrows = $DB->get_records(
@@ -313,7 +321,7 @@ class conditions {
         );
         $classes = [];
         foreach ($classrows as $cls) {
-            $classes[$cls->id] = $cls->name;
+            $classes[$cls->id] = text::plain_string($cls->name, $context);
         }
 
         return ['items' => $items, 'classes' => $classes];

@@ -338,4 +338,47 @@ final class conditions_form_test extends \advanced_testcase {
         $this->assertSame($orphan, $options[$this->cmids[0]][0]);
         $this->assertTrue($options[$this->cmids[0]][1]);
     }
+
+    /**
+     * Data provider: both values of the formatstringstriptags setting.
+     *
+     * @return array
+     */
+    public static function striptags_provider(): array {
+        return ['tags stripped' => [1], 'tags kept' => [0]];
+    }
+
+    /**
+     * Names reach the page escaped once, and the search attribute is the lowercase plain name,
+     * accented capitals included.
+     *
+     * @dataProvider striptags_provider
+     * @param int $striptags Value of the formatstringstriptags setting.
+     */
+    public function test_names_are_escaped_once(int $striptags): void {
+        global $DB;
+        set_config('formatstringstriptags', $striptags);
+        $names = [0 => 'Quiz & review', 2 => 'Época & Ética'];
+        foreach ($names as $position => $name) {
+            $cm = get_coursemodule_from_id('page', $this->cmids[$position], 0, false, MUST_EXIST);
+            $DB->set_field('page', 'name', $name, ['id' => $cm->instance]);
+        }
+        rebuild_course_cache($this->course->id, true);
+
+        $html = $this->build_form()->render();
+
+        $options = $this->get_options($html, 'mod_' . $this->cmids[2] . '_0_completion');
+        $this->assertSame('Quiz &amp; review', $options[$this->cmids[0]][0]);
+
+        $this->assertSame(1, preg_match(
+            '/<script type="application\/json" id="' . conditions_form::LISTS_ELEMENT_ID . '">(.*?)<\/script>/s',
+            $html,
+            $m
+        ));
+        $lists = json_decode($m[1], true);
+        $this->assertSame([$this->cmids[0], 'Quiz & review'], $lists['completion'][0]);
+
+        $this->assertStringContainsString('data-name="época &amp; ética"', $html);
+        $this->assertStringContainsString('>Época &amp; Ética</h5>', $html);
+    }
 }
