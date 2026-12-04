@@ -43,6 +43,7 @@ $PAGE->set_title(get_string('pluginname', 'report_unlocker'));
 $PAGE->set_heading($course->fullname);
 $PAGE->set_pagelayout('report');
 $PAGE->requires->js_call_amd('report_unlocker/filters', 'init');
+$PAGE->requires->js_call_amd('report_unlocker/option_lists', 'init');
 
 $aiavailable = has_capability('report/unlocker:editconditions', $context) && ai_service::has_ai($context);
 if ($aiavailable) {

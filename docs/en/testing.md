@@ -1,6 +1,6 @@
 # 🧪 Automated Tests
 
-Unlocker ships with **130 PHPUnit test cases** and a **25-scenario Behat suite**, run on every
+Unlocker ships with **134 PHPUnit test cases** and a **25-scenario Behat suite**, run on every
 CI push across the full matrix (Moodle 4.5 → 5.x, PostgreSQL & MariaDB).
 
 ### PHPUnit — Unit & Integration Tests
@@ -9,12 +9,13 @@ CI push across the full matrix (Moodle 4.5 → 5.x, PostgreSQL & MariaDB).
 |-----------|------:|----------------|
 | `ai/assistant_test.php` | 16 | The assistant class can be constructed against a real course's condition set without error; a user-profile restriction's value never reaches the prompt sent to the AI (only a placeholder does); the preview keeps only the updates each restriction type allows, so a new profile value proposed by the AI is never shown or applied; the AI response is read with or without a code fence, invalid changes are skipped and a non-JSON reply is refused; and the date the AI writes is read in the teacher's timezone, with anything other than an exact `YYYY-MM-DD[ HH:MM[:SS]]` date refused (11 data-set cases). The call to the AI provider itself is verified by hand against a real provider, not unit-mocked here |
 | `external/ai_apply_test.php` | 4 | The web service that applies AI changes: a stored profile value is never overwritten; text values (a date's direction, a profile operator) are written as text; fields a restriction type does not have are ignored and its own fields cannot be removed; and several changes to one activity in the same request are all applied, with indices referring to the restrictions as they were |
+| `form/conditions_form_test.php` | 4 | The report form: each activity select is sent with only its selected option and the page carries each list once, in course order; a submitted activity outside the displayed options is still accepted; stored values are shown as defaults and the date selector offers only the years around the course's dates; and an activity that no longer tracks completion keeps its own option |
 | `local/ai_policy_test.php` | 4 | The AI usage policy check: a user who has not accepted the policy is refused and let through once they have; a request with no user behind it is let through; one user's answer does not count for another; and the AI service refuses to send anything for a user who has not accepted |
 | `local/ai_updates_test.php` | 25 | Validation of AI-proposed updates per restriction type (25 data-set cases): integer, number-or-null and fixed-choice fields; "from"/"until" mapped to the stored date direction; out-of-range, fractional, boolean and non-numeric values dropped; the profile value and field never changeable; nested groups and other plugins' restrictions not editable |
 | `local/condition_writer_test.php` | 43 | The pure parse-and-rewrite logic behind every inline edit and bulk removal: malformed/empty/`c`-key-missing JSON is left untouched; field updates (date, group, grade min/max, profile operator/value), `null`-value field unsetting, single/middle/all condition removal with index reindexing, and combined update+removal in one pass; the four-operator `opchange` (`&`/`|`/`!&`/`!|`) including no-op and preserve-existing cases; per-condition `showc` flips and reindexing after removal; the global `showchange` flag and its interaction with per-condition `showc`; both AND→OR and OR→AND operator transitions correctly switching between the global-`show` and per-condition-`showc` visibility mechanisms; and the full `save_module_conditions()`/`save_section_conditions()` DB-persistence path — field/`op`/`showc`/global-`show` writes, cross-course isolation (an activity or section ID from another course is silently ignored), and batched independent updates across several activities in one call |
 | `local/conditions_test.php` | 35 | Reading and shaping restriction data for the report: empty/malformed/missing-`c`-key input returns no conditions (6 data-set variants); every supported condition type is parsed with its original array index preserved and all raw fields kept under `data`; nested AND/OR groups are returned as the distinct `nested` type instead of being expanded; per-condition `showc` is read with its `true` default when absent; the `groups`/`groupings`/profile-fields lookups return course-scoped id→name maps that never leak another course's groups; filter-panel section list generation with sequential section numbers; module- and section-level condition discovery (empty course, single restriction, multiple restrictions, and type deduplication for the filter dropdown); and completion-tracked activity discovery excluding modules with tracking disabled |
 | `privacy/provider_test.php` | 3 | Privacy API: the class implements Moodle's `null_provider` interface, and `get_reason()` returns a non-empty language-string key that actually resolves through `get_string()` |
-| **Total** | **130** | |
+| **Total** | **134** | |
 
 ```bash
 vendor/bin/phpunit --testsuite report_unlocker
@@ -30,19 +31,20 @@ every line the suite executes, not only what each test's `@covers` names:
 | `local\condition_writer` | 98% (98/100) | 1/3\* |
 | `external\ai_apply` | 83% (79/95) | 2/5\* |
 | `local\ai_policy` | 80% (4/5) | 1/2 |
-| `local\conditions` | 66% (111/169) | 7/10 |
+| `local\conditions` | 75% (126/169) | 7/10 |
 | `ai\assistant` | 62% (194/313) | 4/10 |
+| `form\conditions_form` | 40% (202/507) | 6/11 |
 | `ai\service` | 4% (2/52) | 0/5 |
 | `external\ai_chat` | 0% (0/51) | 0/3 |
-| `form\conditions_form` | 0% (0/464) | 0/7 |
 | `lib.php` | 0% (0/10) | 0/1 |
-| **Total (11 files)** | **39.9% (511/1282)** | |
+| **Total (11 files)** | **54.9% (728/1325)** | |
 
 \* A method counts only when every one of its lines runs, so a method with one untested branch
 is not counted even though most of its lines are.
 
 The total is pulled down by code that needs a browser or an AI provider. The report form
-(`form\conditions_form`), the course menu entry (`lib.php`) and the page itself (`index.php`, not
+(`form\conditions_form`) is unit-tested for its defaults, date range and option lists, while its
+per-type rendering, the course menu entry (`lib.php`) and the page itself (`index.php`, not
 measured by PHPUnit) are exercised by the Behat suite. The call to the AI provider
 (`ai\service`, `external\ai_chat`, and `ai\assistant::process()`) has no automated test: it is
 verified by hand against a real provider. Everything around that call is unit-tested: the

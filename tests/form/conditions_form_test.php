@@ -1,0 +1,193 @@
+<?php
+// This file is part of Moodle - https://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
+
+/**
+ * Tests for the report form.
+ *
+ * @package    report_unlocker
+ * @copyright  2026 Jean Lúcio
+ * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
+
+namespace report_unlocker\form;
+
+use report_unlocker\local\conditions;
+
+/**
+ * Tests for report_unlocker\form\conditions_form.
+ *
+ * @package    report_unlocker
+ * @covers     \report_unlocker\form\conditions_form
+ */
+final class conditions_form_test extends \advanced_testcase {
+    /** @var \stdClass The test course. */
+    private \stdClass $course;
+
+    /** @var int[] Course module IDs of the activities, in course order. */
+    private array $cmids = [];
+
+    /**
+     * Creates a course with three activities that track completion; the third one is restricted
+     * by the completion of the first and by an opening date.
+     */
+    protected function setUp(): void {
+        global $CFG, $DB, $PAGE;
+        parent::setUp();
+        require_once($CFG->libdir . '/formslib.php');
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $CFG->enablecompletion = 1;
+
+        $this->course = $this->getDataGenerator()->create_course(['enablecompletion' => 1]);
+        foreach (['First', 'Second', 'Third'] as $name) {
+            $mod = $this->getDataGenerator()->create_module('page', [
+                'course' => $this->course->id, 'name' => $name, 'completion' => 1,
+            ]);
+            $this->cmids[] = (int) $mod->cmid;
+        }
+        $DB->set_field('course_modules', 'availability', json_encode([
+            'op' => '&',
+            'c' => [
+                ['type' => 'completion', 'cm' => $this->cmids[0], 'e' => 1],
+                ['type' => 'date', 'd' => '>=', 't' => make_timestamp(2031, 3, 15, 10, 30)],
+            ],
+            'showc' => [true, true],
+        ]), ['id' => $this->cmids[2]]);
+        rebuild_course_cache($this->course->id, true);
+
+        $PAGE->set_url('/report/unlocker/index.php', ['id' => $this->course->id]);
+    }
+
+    /**
+     * Builds the form the way index.php does.
+     *
+     * @return conditions_form
+     */
+    private function build_form(): conditions_form {
+        $id = (int) $this->course->id;
+        return new conditions_form(null, [
+            'courseid'      => $id,
+            'modules'       => conditions::get_module_conditions($id),
+            'sections'      => conditions::get_section_conditions($id),
+            'groups'        => conditions::get_groups($id),
+            'groupings'     => conditions::get_groupings($id),
+            'gradeitems'    => conditions::get_grade_items($id),
+            'completioncms' => conditions::get_cms_with_completion($id),
+            'profilefields' => conditions::get_profile_fields(),
+            'playerhuddata' => conditions::get_playerhud_data($id),
+        ]);
+    }
+
+    /**
+     * Returns the options of one select in the rendered form.
+     *
+     * @param string $html Rendered form.
+     * @param string $name Select name.
+     * @return array Map of option value => [label, selected]; numeric values become integer keys.
+     */
+    private function get_options(string $html, string $name): array {
+        $pattern = '/<select[^>]*name="' . preg_quote($name, '/') . '"[^>]*>(.*?)<\/select>/s';
+        $this->assertSame(1, preg_match($pattern, $html, $m));
+        preg_match_all('/<option value="([^"]*)"([^>]*)>([^<]*)<\/option>/', $m[1], $options, PREG_SET_ORDER);
+        $result = [];
+        foreach ($options as $option) {
+            $result[$option[1]] = [$option[3], str_contains($option[2], 'selected')];
+        }
+        return $result;
+    }
+
+    /**
+     * On display, the completion select carries only the stored activity, selected, and the page
+     * carries the full list once, in course order.
+     */
+    public function test_display_sends_each_list_once(): void {
+        $html = $this->build_form()->render();
+        $prefix = 'mod_' . $this->cmids[2] . '_';
+
+        $this->assertSame(
+            [$this->cmids[0] => ['First', true]],
+            $this->get_options($html, $prefix . '0_completion')
+        );
+        $this->assertStringContainsString('data-unlocker-list="completion"', $html);
+
+        $this->assertSame(1, preg_match(
+            '/<script type="application\/json" id="' . conditions_form::LISTS_ELEMENT_ID . '">(.*?)<\/script>/s',
+            $html,
+            $m
+        ));
+        $lists = json_decode($m[1], true);
+        $this->assertSame(
+            [[$this->cmids[0], 'First'], [$this->cmids[1], 'Second'], [$this->cmids[2], 'Third']],
+            $lists['completion']
+        );
+    }
+
+    /**
+     * A submitted activity that was not among the displayed options is still accepted: on
+     * submission the select carries the full list.
+     */
+    public function test_submission_accepts_an_activity_from_the_full_list(): void {
+        $prefix = 'mod_' . $this->cmids[2] . '_';
+        conditions_form::mock_submit([
+            'id' => $this->course->id,
+            $prefix . '0_completion' => $this->cmids[1],
+            $prefix . '0_completion_e' => 1,
+        ]);
+
+        $data = $this->build_form()->get_data();
+
+        $this->assertNotNull($data);
+        $this->assertSame($this->cmids[1], (int) $data->{$prefix . '0_completion'});
+    }
+
+    /**
+     * Stored values are shown as defaults, and the date selector offers only the years around
+     * the course's dates instead of 1900 to 2050.
+     */
+    public function test_defaults_and_year_range(): void {
+        $html = $this->build_form()->render();
+        $prefix = 'mod_' . $this->cmids[2] . '_1';
+
+        $years = $this->get_options($html, $prefix . '[year]');
+        $current = (int) \core_calendar\type_factory::get_calendar_instance()->timestamp_to_date_array(time())['year'];
+        $this->assertSame($current - 1, array_key_first($years));
+        $this->assertSame(2031, array_key_last($years));
+        $this->assertTrue($years[2031][1]);
+        $this->assertArrayNotHasKey(1900, $years);
+
+        $this->assertTrue($this->get_options($html, $prefix . '[month]')[3][1]);
+        $this->assertTrue($this->get_options($html, $prefix . '[day]')[15][1]);
+        $this->assertTrue($this->get_options($html, $prefix . '[minute]')[30][1]);
+    }
+
+    /**
+     * A stored activity that no longer tracks completion keeps its own option, so saving the
+     * form does not replace it with another activity.
+     */
+    public function test_activity_without_completion_keeps_its_option(): void {
+        global $DB;
+        $DB->set_field('course_modules', 'completion', 0, ['id' => $this->cmids[0]]);
+        rebuild_course_cache($this->course->id, true);
+
+        $html = $this->build_form()->render();
+        $options = $this->get_options($html, 'mod_' . $this->cmids[2] . '_0_completion');
+
+        $this->assertSame([$this->cmids[0]], array_keys($options));
+        $orphan = get_string('activitynotfound', 'report_unlocker', $this->cmids[0]);
+        $this->assertSame($orphan, $options[$this->cmids[0]][0]);
+        $this->assertTrue($options[$this->cmids[0]][1]);
+    }
+}

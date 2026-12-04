@@ -35,6 +35,30 @@ use moodleform;
  * without server round-trips.
  */
 class conditions_form extends moodleform {
+    /** @var string ID of the element holding the activity and grade item lists for report_unlocker/option_lists. */
+    public const LISTS_ELEMENT_ID = 'report-unlocker-option-lists';
+
+    /**
+     * @var array Default values, applied in one call at the end of definition().
+     *
+     * Each MoodleQuickForm::setDefault() call walks every element already in the form, so calling it
+     * once per field made building the form grow with the square of the number of conditions.
+     */
+    private array $defaults = [];
+
+    /**
+     * @var bool Whether the activity and grade item selects carry their full option list.
+     *
+     * Only on submission: a select drops a submitted value that is not one of its options. When the
+     * form is displayed, each select carries only its selected option and report_unlocker/option_lists
+     * fills in the full list when the teacher reaches it, so the page does not repeat the whole list
+     * for every condition.
+     */
+    private bool $fulllists = true;
+
+    /** @var array Options for the date selectors, with a year range fitted to the course's dates. */
+    private array $dateoptions = ['optional' => false];
+
     /**
      * Builds the form elements dynamically from the module and section lists
      * passed in via $customdata.
@@ -56,6 +80,22 @@ class conditions_form extends moodleform {
 
         $groupoptions    = [0 => get_string('anygroup', 'report_unlocker')] + $groups;
         $groupingoptions = $groupings;
+
+        // The submission is processed only after definition(), so isSubmitted() is still false here;
+        // this is the marker moodleform::_process_submission() itself looks for.
+        $this->fulllists   = optional_param('_qf__' . $this->_formname, 0, PARAM_INT) === 1;
+        $this->dateoptions = ['optional' => false] + self::get_year_range(array_merge($moduleentries, $sectionentries));
+
+        if (!$this->fulllists) {
+            $mform->addElement('html', html_writer::tag(
+                'script',
+                json_encode([
+                    'completion' => self::list_pairs($completioncms),
+                    'grade'      => self::list_pairs($gradeitems),
+                ], JSON_HEX_TAG | JSON_HEX_AMP),
+                ['type' => 'application/json', 'id' => self::LISTS_ELEMENT_ID]
+            ));
+        }
 
         $mform->addElement('hidden', 'id', $courseid);
         $mform->setType('id', PARAM_INT);
@@ -128,7 +168,91 @@ class conditions_form extends moodleform {
             }
         }
 
+        $mform->setDefaults($this->defaults);
         $this->add_action_buttons(false, get_string('saveall', 'report_unlocker'));
+    }
+
+    /**
+     * Records the default value of a field; definition() applies them all at once.
+     *
+     * @param string $name Element name.
+     * @param mixed $value Default value.
+     * @return void
+     */
+    private function set_default(string $name, $value): void {
+        $this->defaults[$name] = $value;
+    }
+
+    /**
+     * Returns the year range for the date selectors: from last year (or the earliest stored date)
+     * to five years ahead (or the latest stored date).
+     *
+     * The default range (1900 to 2050 in the Gregorian calendar) put 151 year options in every date
+     * condition of the page.
+     *
+     * @param array $entries Module and section entries from conditions::get_*_conditions().
+     * @return array With keys startyear and stopyear, in the site's calendar type.
+     */
+    private static function get_year_range(array $entries): array {
+        $calendar = \core_calendar\type_factory::get_calendar_instance();
+        $current  = (int) $calendar->timestamp_to_date_array(time())['year'];
+        $start    = $current - 1;
+        $stop     = $current + 5;
+
+        foreach ($entries as $entry) {
+            foreach ($entry['conditions'] as $cond) {
+                if ($cond['type'] !== 'date' || empty($cond['data']['t'])) {
+                    continue;
+                }
+                $year  = (int) $calendar->timestamp_to_date_array((int) $cond['data']['t'])['year'];
+                $start = min($start, $year);
+                $stop  = max($stop, $year);
+            }
+        }
+
+        return [
+            'startyear' => max($start, $calendar->get_min_year()),
+            'stopyear'  => min($stop, $calendar->get_max_year()),
+        ];
+    }
+
+    /**
+     * Turns an id => name map into a list of [id, name] pairs, which keeps the order once in JSON.
+     *
+     * @param array $map Map of id => name.
+     * @return array List of [int id, string name].
+     */
+    private static function list_pairs(array $map): array {
+        $pairs = [];
+        foreach ($map as $id => $name) {
+            $pairs[] = [(int) $id, (string) $name];
+        }
+        return $pairs;
+    }
+
+    /**
+     * Returns the options of an activity or grade item select.
+     *
+     * On display, only the selected option is returned (see $fulllists); the order and the
+     * selected option are the same as with the full list.
+     *
+     * @param array $all Map of id => name of every selectable entry.
+     * @param int $current The stored id.
+     * @param string $emptylabel Label of the only option when $all is empty.
+     * @param string|null $orphanlabel Label added for a stored id missing from $all, or null to add none.
+     * @return array Map of id => name.
+     */
+    private function select_options(array $all, int $current, string $emptylabel, ?string $orphanlabel = null): array {
+        $options = empty($all) ? [0 => $emptylabel] : $all;
+        if ($current > 0 && !isset($options[$current]) && $orphanlabel !== null) {
+            $options[$current] = $orphanlabel;
+        }
+        if ($this->fulllists) {
+            return $options;
+        }
+
+        $selected = isset($options[$current]) ? $current : array_key_first($options);
+        return [$selected => $options[$selected]];
     }
 
     /**
@@ -189,7 +313,7 @@ class conditions_form extends moodleform {
                 $label     = ($data['d'] ?? '>=') === '>='
                     ? get_string('dateafter', 'report_unlocker')
                     : get_string('datebefore', 'report_unlocker');
-                $dtelem    = $mform->createElement('date_time_selector', $fieldname, '', ['optional' => false]);
+                $dtelem    = $mform->createElement('date_time_selector', $fieldname, '', $this->dateoptions);
                 $mform->addGroup(
                     [$dtelem, $showcelem, $removeelem],
                     'grp_' . $fieldname,
@@ -197,7 +321,7 @@ class conditions_form extends moodleform {
                     ['&nbsp;&nbsp;', '&nbsp;&nbsp;'],
                     false
                 );
-                $mform->setDefault($fieldname, $data['t'] ?? 0);
+                $this->set_default($fieldname, $data['t'] ?? 0);
                 break;
 
             case 'group':
@@ -211,7 +335,7 @@ class conditions_form extends moodleform {
                     false
                 );
                 $mform->setType($fieldname, PARAM_INT);
-                $mform->setDefault($fieldname, $data['id'] ?? 0);
+                $this->set_default($fieldname, $data['id'] ?? 0);
                 break;
 
             case 'grouping':
@@ -225,7 +349,7 @@ class conditions_form extends moodleform {
                     false
                 );
                 $mform->setType($fieldname, PARAM_INT);
-                $mform->setDefault($fieldname, $data['id'] ?? 0);
+                $this->set_default($fieldname, $data['id'] ?? 0);
                 break;
 
             case 'grade':
@@ -296,12 +420,12 @@ class conditions_form extends moodleform {
                 break;
         }
 
-        $mform->setDefault($showcname, (int) ($cond['showc'] ?? 1));
+        $this->set_default($showcname, (int) ($cond['showc'] ?? 1));
         $mform->setType($showcname, PARAM_INT);
         $mform->hideIf($showcname, $prefix . '_op', 'eq', '|');
         $mform->hideIf($showcname, $prefix . '_op', 'eq', '!&');
 
-        $mform->setDefault($removename, 0);
+        $this->set_default($removename, 0);
         $mform->setType($removename, PARAM_INT);
 
         $mform->addElement('html', html_writer::end_tag('div'));
@@ -334,10 +458,12 @@ class conditions_form extends moodleform {
         $fnamemin = $prefix . '_' . $index . '_grade_min';
         $fnamemax = $prefix . '_' . $index . '_grade_max';
 
-        $gradeopts  = empty($gradeitems)
-            ? [0 => get_string('nogradeitems', 'report_unlocker')]
-            : $gradeitems;
-        $selectelem = $mform->createElement('select', $fnameid, '', $gradeopts);
+        $gradeopts  = $this->select_options(
+            $gradeitems,
+            (int) ($data['id'] ?? 0),
+            get_string('nogradeitems', 'report_unlocker')
+        );
+        $selectelem = $mform->createElement('select', $fnameid, '', $gradeopts, ['data-unlocker-list' => 'grade']);
 
         $mform->addGroup(
             [$selectelem, $showcelem, $removeelem],
@@ -347,7 +473,7 @@ class conditions_form extends moodleform {
             false
         );
         $mform->setType($fnameid, PARAM_INT);
-        $mform->setDefault($fnameid, $data['id'] ?? 0);
+        $this->set_default($fnameid, $data['id'] ?? 0);
 
         $minlabel = $mform->createElement(
             'static',
@@ -372,9 +498,9 @@ class conditions_form extends moodleform {
             false
         );
         $mform->setType($fnamemin, PARAM_TEXT);
-        $mform->setDefault($fnamemin, isset($data['min']) ? (string) $data['min'] : '');
+        $this->set_default($fnamemin, isset($data['min']) ? (string) $data['min'] : '');
         $mform->setType($fnamemax, PARAM_TEXT);
-        $mform->setDefault($fnamemax, isset($data['max']) ? (string) $data['max'] : '');
+        $this->set_default($fnamemax, isset($data['max']) ? (string) $data['max'] : '');
     }
 
     /**
@@ -409,16 +535,16 @@ class conditions_form extends moodleform {
             3 => get_string('completionstate_complete_fail', 'report_unlocker'),
         ];
 
-        $cmopts = empty($completioncms)
-            ? [0 => get_string('nocompletionactivities', 'report_unlocker')]
-            : $completioncms;
+        // A referenced activity that no longer tracks completion is kept as its own option.
+        $currentcm = (int) ($data['cm'] ?? 0);
+        $cmopts    = $this->select_options(
+            $completioncms,
+            $currentcm,
+            get_string('nocompletionactivities', 'report_unlocker'),
+            get_string('activitynotfound', 'report_unlocker', $currentcm)
+        );
 
-        // Add orphan entry if the referenced CM no longer has completion tracking.
-        if (!empty($data['cm']) && !isset($cmopts[$data['cm']])) {
-            $cmopts[$data['cm']] = get_string('activitynotfound', 'report_unlocker', $data['cm']);
-        }
-
-        $cmselect    = $mform->createElement('select', $fnamecm, '', $cmopts);
+        $cmselect    = $mform->createElement('select', $fnamecm, '', $cmopts, ['data-unlocker-list' => 'completion']);
         $statelabel  = $mform->createElement(
             'static',
             'lbl_cst_' . $prefix . '_' . $index,
@@ -435,9 +561,9 @@ class conditions_form extends moodleform {
             false
         );
         $mform->setType($fnamecm, PARAM_INT);
-        $mform->setDefault($fnamecm, $data['cm'] ?? 0);
+        $this->set_default($fnamecm, $data['cm'] ?? 0);
         $mform->setType($fnamee, PARAM_INT);
-        $mform->setDefault($fnamee, $data['e'] ?? 1);
+        $this->set_default($fnamee, $data['e'] ?? 1);
     }
 
     /**
@@ -497,9 +623,9 @@ class conditions_form extends moodleform {
             false
         );
         $mform->setType($fnamefield, PARAM_TEXT);
-        $mform->setDefault($fnamefield, $currentfield);
+        $this->set_default($fnamefield, $currentfield);
         $mform->setType($fnameop, PARAM_ALPHA);
-        $mform->setDefault($fnameop, $currentop);
+        $this->set_default($fnameop, $currentop);
 
         $valelem = $mform->createElement('text', $fnameval, '', ['size' => '30']);
         $mform->addGroup(
@@ -510,7 +636,7 @@ class conditions_form extends moodleform {
             false
         );
         $mform->setType($fnameval, PARAM_TEXT);
-        $mform->setDefault($fnameval, $data['v'] ?? '');
+        $this->set_default($fnameval, $data['v'] ?? '');
         $mform->hideIf('grp_' . $fnameval, $fnameop, 'eq', 'isempty');
         $mform->hideIf('grp_' . $fnameval, $fnameop, 'eq', 'isnotempty');
     }
@@ -559,7 +685,7 @@ class conditions_form extends moodleform {
                     false
                 );
                 $mform->setType($fnamelevel, PARAM_INT);
-                $mform->setDefault($fnamelevel, $data['levelval'] ?? 1);
+                $this->set_default($fnamelevel, $data['levelval'] ?? 1);
                 break;
 
             case 'item':
@@ -604,11 +730,11 @@ class conditions_form extends moodleform {
                     false
                 );
                 $mform->setType($fnameitemid, PARAM_INT);
-                $mform->setDefault($fnameitemid, $data['itemid'] ?? 0);
+                $this->set_default($fnameitemid, $data['itemid'] ?? 0);
                 $mform->setType($fnameqty, PARAM_INT);
-                $mform->setDefault($fnameqty, $data['itemqty'] ?? 1);
+                $this->set_default($fnameqty, $data['itemqty'] ?? 1);
                 $mform->setType($fnameop, PARAM_RAW);
-                $mform->setDefault($fnameop, $data['itemop'] ?? '>=');
+                $this->set_default($fnameop, $data['itemop'] ?? '>=');
                 break;
 
             case 'class':
@@ -635,7 +761,7 @@ class conditions_form extends moodleform {
                     false
                 );
                 $mform->setType($fnameclassid, PARAM_INT);
-                $mform->setDefault($fnameclassid, $data['classid'] ?? 0);
+                $this->set_default($fnameclassid, $data['classid'] ?? 0);
                 break;
 
             case 'gamification':
@@ -720,9 +846,9 @@ class conditions_form extends moodleform {
             false
         );
         $mform->setType($fname, PARAM_RAW);
-        $mform->setDefault($fname, $validop);
+        $this->set_default($fname, $validop);
         $mform->setType($showname, PARAM_INT);
-        $mform->setDefault($showname, (int) $show);
+        $this->set_default($showname, (int) $show);
         $mform->hideIf($showname, $fname, 'eq', '&');
         $mform->hideIf($showname, $fname, 'eq', '!|');
     }
