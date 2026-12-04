@@ -99,7 +99,11 @@ if ($fromform = $mform->get_data()) {
                 case 'date':
                     $fieldname = 'mod_' . $mc['id'] . '_' . $index;
                     if (property_exists($fromform, $fieldname)) {
-                        $updates[$index] = ['t' => (int) $fromform->$fieldname];
+                        // The selector has no seconds: a stored date with seconds (the AI assistant can
+                        // write one) comes back rounded down to the minute and is kept as it was.
+                        $time   = (int) $fromform->$fieldname;
+                        $stored = (int) ($cond['data']['t'] ?? 0);
+                        $updates[$index] = ['t' => $time === $stored - $stored % MINSECS ? $stored : $time];
                     }
                     break;
 
@@ -271,7 +275,11 @@ if ($fromform = $mform->get_data()) {
                 case 'date':
                     $fieldname = 'sec_' . $sc['id'] . '_' . $index;
                     if (property_exists($fromform, $fieldname)) {
-                        $updates[$index] = ['t' => (int) $fromform->$fieldname];
+                        // The selector has no seconds: a stored date with seconds (the AI assistant can
+                        // write one) comes back rounded down to the minute and is kept as it was.
+                        $time   = (int) $fromform->$fieldname;
+                        $stored = (int) ($cond['data']['t'] ?? 0);
+                        $updates[$index] = ['t' => $time === $stored - $stored % MINSECS ? $stored : $time];
                     }
                     break;
 

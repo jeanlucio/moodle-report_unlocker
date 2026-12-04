@@ -174,6 +174,72 @@ final class conditions_form_test extends \advanced_testcase {
     }
 
     /**
+     * Stored values that the lists do not offer: the "previous activity" of a completion condition,
+     * and a grade item, group, grouping and custom profile field that were deleted.
+     *
+     * @return array Data sets of [condition, select name suffix, stored select value, option label].
+     */
+    public static function values_missing_from_the_lists_provider(): array {
+        return [
+            'previous activity' => [
+                ['type' => 'completion', 'cm' => -1, 'e' => 1],
+                '_completion', -1, ['option_previous', 'availability_completion', null],
+            ],
+            'deleted grade item' => [
+                ['type' => 'grade', 'id' => 999999, 'min' => 50.0],
+                '_grade', 999999, ['gradeitemnotfound', 'report_unlocker', 999999],
+            ],
+            'deleted group' => [
+                ['type' => 'group', 'id' => 888888],
+                '_group', 888888, ['groupnotfound', 'report_unlocker', 888888],
+            ],
+            'deleted grouping' => [
+                ['type' => 'grouping', 'id' => 777777],
+                '_grouping', 777777, ['groupingnotfound', 'report_unlocker', 777777],
+            ],
+            'deleted custom profile field' => [
+                ['type' => 'profile', 'cf' => 'gonefield', 'op' => 'isequalto', 'v' => 'x'],
+                '_profile_field', 'cf:gonefield', ['profilefieldnotfound', 'report_unlocker', 'gonefield'],
+            ],
+        ];
+    }
+
+    /**
+     * A stored value the list does not offer keeps its own option, selected, and submitting the
+     * form as displayed gives back the stored value instead of the first option of the list.
+     *
+     * @dataProvider values_missing_from_the_lists_provider
+     * @param array $condition Stored condition.
+     * @param string $suffix Select name suffix.
+     * @param int|string $stored Stored select value.
+     * @param array $label Option label as [string key, component, parameter].
+     */
+    public function test_value_missing_from_the_list_survives_a_save(
+        array $condition,
+        string $suffix,
+        $stored,
+        array $label
+    ): void {
+        global $DB;
+        $DB->set_field('course_modules', 'availability', json_encode([
+            'op' => '&', 'c' => [$condition], 'showc' => [true],
+        ]), ['id' => $this->cmids[1]]);
+        rebuild_course_cache($this->course->id, true);
+        $name = 'mod_' . $this->cmids[1] . '_0' . $suffix;
+
+        $options  = $this->get_options($this->build_form()->render(), $name);
+        $selected = array_keys(array_filter($options, fn($option) => $option[1]));
+        $this->assertSame([$stored], $selected);
+        $this->assertSame(get_string(...$label), $options[$stored][0]);
+
+        conditions_form::mock_submit(['id' => $this->course->id, $name => $stored]);
+        $data = $this->build_form()->get_data();
+
+        $this->assertNotNull($data);
+        $this->assertEquals($stored, $data->$name);
+    }
+
+    /**
      * The operator selects name the fields that report_unlocker/toggles hides: the entry operator
      * names its prefix, and a profile operator names the group that holds its value input.
      */

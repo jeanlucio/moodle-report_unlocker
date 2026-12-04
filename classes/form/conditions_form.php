@@ -239,20 +239,37 @@ class conditions_form extends moodleform {
      * @param array $all Map of id => name of every selectable entry.
      * @param int $current The stored id.
      * @param string $emptylabel Label of the only option when $all is empty.
-     * @param string|null $orphanlabel Label added for a stored id missing from $all, or null to add none.
+     * @param string $orphanlabel Label of the option added for a stored id missing from $all.
      * @return array Map of id => name.
      */
-    private function select_options(array $all, int $current, string $emptylabel, ?string $orphanlabel = null): array {
-        $options = empty($all) ? [0 => $emptylabel] : $all;
-        if ($current > 0 && !isset($options[$current]) && $orphanlabel !== null) {
-            $options[$current] = $orphanlabel;
-        }
+    private function select_options(array $all, int $current, string $emptylabel, string $orphanlabel): array {
+        $options = self::keep_current(empty($all) ? [0 => $emptylabel] : $all, $current, $orphanlabel);
         if ($this->fulllists) {
             return $options;
         }
 
         $selected = isset($options[$current]) ? $current : array_key_first($options);
         return [$selected => $options[$selected]];
+    }
+
+    /**
+     * Adds the stored value as its own option when it is missing from the options.
+     *
+     * A select always submits one of its options: without this, a stored value the list does not
+     * offer (a deleted group, the "previous activity" of a completion condition) would show the
+     * first option as selected, and saving the form for any other reason would write that option
+     * into a condition the teacher never touched.
+     *
+     * @param array $options Map of value => label.
+     * @param int|string $current The stored value; 0 or '' means none.
+     * @param string $label Label of the added option.
+     * @return array The options, with the stored value at the end if it was missing.
+     */
+    private static function keep_current(array $options, int|string $current, string $label): array {
+        if ($current !== 0 && $current !== '' && !array_key_exists($current, $options)) {
+            $options[$current] = $label;
+        }
+        return $options;
     }
 
     /**
@@ -326,7 +343,12 @@ class conditions_form extends moodleform {
 
             case 'group':
                 $fieldname  = $prefix . '_' . $index . '_group';
-                $selectelem = $mform->createElement('select', $fieldname, '', $groupoptions);
+                $groupid    = (int) ($data['id'] ?? 0);
+                $selectelem = $mform->createElement('select', $fieldname, '', self::keep_current(
+                    $groupoptions,
+                    $groupid,
+                    get_string('groupnotfound', 'report_unlocker', $groupid)
+                ));
                 $mform->addGroup(
                     [$selectelem, $showcelem, $removeelem],
                     'grp_' . $fieldname,
@@ -335,12 +357,17 @@ class conditions_form extends moodleform {
                     false
                 );
                 $mform->setType($fieldname, PARAM_INT);
-                $this->set_default($fieldname, $data['id'] ?? 0);
+                $this->set_default($fieldname, $groupid);
                 break;
 
             case 'grouping':
                 $fieldname  = $prefix . '_' . $index . '_grouping';
-                $selectelem = $mform->createElement('select', $fieldname, '', $groupingoptions);
+                $groupingid = (int) ($data['id'] ?? 0);
+                $selectelem = $mform->createElement('select', $fieldname, '', self::keep_current(
+                    $groupingoptions,
+                    $groupingid,
+                    get_string('groupingnotfound', 'report_unlocker', $groupingid)
+                ));
                 $mform->addGroup(
                     [$selectelem, $showcelem, $removeelem],
                     'grp_' . $fieldname,
@@ -349,7 +376,7 @@ class conditions_form extends moodleform {
                     false
                 );
                 $mform->setType($fieldname, PARAM_INT);
-                $this->set_default($fieldname, $data['id'] ?? 0);
+                $this->set_default($fieldname, $groupingid);
                 break;
 
             case 'grade':
@@ -457,10 +484,12 @@ class conditions_form extends moodleform {
         $fnamemin = $prefix . '_' . $index . '_grade_min';
         $fnamemax = $prefix . '_' . $index . '_grade_max';
 
-        $gradeopts  = $this->select_options(
+        $gradeitemid = (int) ($data['id'] ?? 0);
+        $gradeopts   = $this->select_options(
             $gradeitems,
-            (int) ($data['id'] ?? 0),
-            get_string('nogradeitems', 'report_unlocker')
+            $gradeitemid,
+            get_string('nogradeitems', 'report_unlocker'),
+            get_string('gradeitemnotfound', 'report_unlocker', $gradeitemid)
         );
         $selectelem = $mform->createElement('select', $fnameid, '', $gradeopts, ['data-unlocker-list' => 'grade']);
 
@@ -534,13 +563,16 @@ class conditions_form extends moodleform {
             3 => get_string('completionstate_complete_fail', 'report_unlocker'),
         ];
 
-        // A referenced activity that no longer tracks completion is kept as its own option.
+        // The "previous activity" option and a referenced activity that no longer tracks completion
+        // are kept as their own option.
         $currentcm = (int) ($data['cm'] ?? 0);
         $cmopts    = $this->select_options(
             $completioncms,
             $currentcm,
             get_string('nocompletionactivities', 'report_unlocker'),
-            get_string('activitynotfound', 'report_unlocker', $currentcm)
+            $currentcm === \availability_completion\condition::OPTION_PREVIOUS
+                ? get_string('option_previous', 'availability_completion')
+                : get_string('activitynotfound', 'report_unlocker', $currentcm)
         );
 
         $cmselect    = $mform->createElement('select', $fnamecm, '', $cmopts, ['data-unlocker-list' => 'completion']);
@@ -605,6 +637,21 @@ class conditions_form extends moodleform {
         $currentfield = !empty($data['sf']) ? 'sf:' . $data['sf'] : (!empty($data['cf']) ? 'cf:' . $data['cf'] : '');
         $currentop    = $data['op'] ?? 'contains';
 
+        // A deleted custom field is kept as its own option, in the group of its kind.
+        $found = false;
+        foreach ($profilefields as $fields) {
+            $found = $found || array_key_exists($currentfield, $fields);
+        }
+        if ($currentfield !== '' && !$found) {
+            $grouplabel = str_starts_with($currentfield, 'cf:')
+                ? get_string('profilecustomfields', 'report_unlocker')
+                : get_string('profilestandardfields', 'report_unlocker');
+            $profilefields[$grouplabel][$currentfield] = get_string(
+                'profilefieldnotfound',
+                'report_unlocker',
+                substr($currentfield, 3)
+            );
+        }
         $fieldselect = $mform->createElement('selectgroups', $fnamefield, '', $profilefields);
         $oplabel     = $mform->createElement(
             'static',
