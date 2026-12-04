@@ -93,28 +93,37 @@ final class assistant_test extends \advanced_testcase {
     }
 
     /**
-     * A new profile value proposed by the AI is dropped: it could only be the placeholder
-     * or a guess. A change left with nothing to update is dropped too.
+     * The preview keeps only the updates the condition type allows: a new profile value is
+     * dropped (it could only be the placeholder or a guess), and a change left with nothing
+     * to update is not shown.
      */
-    public function test_ai_cannot_change_profile_value(): void {
+    public function test_preview_drops_updates_the_condition_does_not_allow(): void {
         $this->resetAfterTest();
+        global $DB;
+
         $course = $this->getDataGenerator()->create_course();
-        $assistant = new assistant($course->id);
-        $parse = new \ReflectionMethod($assistant, 'parse_response');
-
-        $response = json_encode([
-            'summary' => 'Summary',
-            'changes' => [
-                ['target' => 'module', 'id' => 7, 'condition_index' => 0, 'action' => 'update',
-                    'updates' => ['v' => assistant::HIDDEN_VALUE]],
-                ['target' => 'module', 'id' => 8, 'condition_index' => 0, 'action' => 'update',
-                    'updates' => ['v' => 'guess', 'min' => 50]],
-            ],
+        $first  = $this->getDataGenerator()->create_module('assign', ['course' => $course->id]);
+        $second = $this->getDataGenerator()->create_module('assign', ['course' => $course->id]);
+        $profile = json_encode([
+            'op' => '&',
+            'c' => [['type' => 'profile', 'sf' => 'idnumber', 'op' => 'isequalto', 'v' => '2024123']],
+            'showc' => [true],
         ]);
-        [, $changes] = $parse->invoke($assistant, $response);
+        $DB->set_field('course_modules', 'availability', $profile, ['id' => $first->cmid]);
+        $DB->set_field('course_modules', 'availability', $profile, ['id' => $second->cmid]);
+        rebuild_course_cache($course->id, true);
 
-        $this->assertCount(1, $changes);
-        $this->assertSame(8, $changes[0]['id']);
-        $this->assertSame(['min' => 50], $changes[0]['updates']);
+        $assistant = new assistant($course->id);
+        $buildpreview = new \ReflectionMethod($assistant, 'build_preview');
+        $rows = $buildpreview->invoke($assistant, [
+            ['target' => 'module', 'id' => (int) $first->cmid, 'condition_index' => 0, 'action' => 'update',
+                'updates' => ['v' => assistant::HIDDEN_VALUE]],
+            ['target' => 'module', 'id' => (int) $second->cmid, 'condition_index' => 0, 'action' => 'update',
+                'updates' => ['v' => 'guess', 'op' => 'contains']],
+        ]);
+
+        $this->assertCount(1, $rows);
+        $this->assertSame((int) $second->cmid, $rows[0]['id']);
+        $this->assertSame(['op' => 'contains'], $rows[0]['updates']);
     }
 }

@@ -24,6 +24,7 @@
 
 namespace report_unlocker\ai;
 
+use report_unlocker\local\ai_updates;
 use report_unlocker\local\conditions;
 
 /**
@@ -106,12 +107,25 @@ class assistant {
         }
 
         $preview = $this->build_preview($changes);
+        // The changes sent back for confirmation are exactly the previewed ones.
+        $confirmed = array_map(static function (array $row): array {
+            $change = [
+                'target'          => $row['target'],
+                'id'              => $row['id'],
+                'condition_index' => $row['condition_index'],
+                'action'          => $row['action'],
+            ];
+            if ($row['action'] === 'update') {
+                $change['updates'] = $row['updates'];
+            }
+            return $change;
+        }, $preview);
 
         return [
             'success'  => true,
             'summary'  => $summary,
             'preview'  => $preview,
-            'changes'  => $changes,
+            'changes'  => $confirmed,
             'error'    => '',
         ];
     }
@@ -203,7 +217,7 @@ class assistant {
                 $compact['field']    = isset($data['sf']) ? 'sf:' . $data['sf'] : 'cf:' . ($data['cf'] ?? '');
                 $compact['operator'] = $data['op'] ?? '';
                 // The value often identifies one student (an e-mail, an ID number), so it never
-                // leaves the site. The AI does not need it, and parse_response() drops any
+                // leaves the site. The AI does not need it, and ai_updates::clean() drops any
                 // attempt to change it, so the stored value is always kept.
                 $compact['value']    = self::HIDDEN_VALUE;
                 break;
@@ -264,12 +278,17 @@ class assistant {
             '- Use "delete" to remove a condition entirely.',
             '- Use "update" with an "updates" object to change specific fields of a condition.',
             '- For date conditions, set "datetime" to the new local date and time as "YYYY-MM-DD HH:MM"'
-                . ' (24-hour). Never output a Unix timestamp. Field "d" is "from" or "until".',
+                . ' (24-hour). Never output a Unix timestamp. Field "d" is ">=" (from) or "<" (until).',
             '- For grade conditions: fields are "id" (grade item id), "min" (float or null), "max" (float or null).',
             '- For group conditions: field "id" is the group id.',
             '- For grouping conditions: field "id" is the grouping id.',
-            '- For completion conditions: field "cm" is the course module id, field "e" is the status integer.',
-            '- For profile conditions: the comparison "value" is hidden for privacy and cannot be changed here.',
+            '- For completion conditions: field "cm" is the course module id, field "e" is the status integer'
+                . ' (0 not complete, 1 complete, 2 complete with pass grade, 3 complete with fail grade).',
+            '- For profile conditions: field "op" is one of "contains", "doesnotcontain", "isequalto",'
+                . ' "startswith", "endswith", "isempty", "isnotempty". The comparison "value" is hidden for'
+                . ' privacy and cannot be changed here.',
+            '- For playerhud conditions: fields are "levelval", "itemid", "itemqty", "classid" (integers)'
+                . ' and "itemop" (">=", ">", "<" or "=").',
             '- Do NOT propose changes to "nested" type conditions — they cannot be edited here.',
             '- If the teacher request is ambiguous, propose nothing and explain in "summary".',
             '- Reply ONLY with a valid JSON object. No markdown, no code fences, no extra text.',
@@ -335,9 +354,6 @@ class assistant {
             ];
             if ($action === 'update') {
                 $updates = (array) $raw['updates'];
-                // The profile value was sent hidden, so a new value from the AI would only
-                // be the placeholder or a guess.
-                unset($updates['v']);
                 // Convert the AI's human date into a Unix timestamp server-side, so the
                 // model never has to compute an epoch. An unparseable date drops the change.
                 if (isset($updates['datetime'])) {
@@ -347,9 +363,6 @@ class assistant {
                         continue;
                     }
                     $updates['t'] = $timestamp;
-                }
-                if (empty($updates)) {
-                    continue;
                 }
                 $change['updates'] = $updates;
             }
@@ -432,6 +445,14 @@ class assistant {
                 continue;
             }
 
+            $updates = [];
+            if ($change['action'] === 'update') {
+                $updates = ai_updates::clean($condentry['type'], $change['updates'] ?? []);
+                if (empty($updates)) {
+                    continue;
+                }
+            }
+
             $sectionnum  = $entry['sectionnum'];
             $sectionname = $sectionnames[$sectionnum]
                 ?? get_string('section', 'report_unlocker', $sectionnum);
@@ -447,9 +468,9 @@ class assistant {
                 'cond_type'       => $condentry['type'],
                 'cond_summary'    => $this->describe_condition($condentry),
                 'new_summary'     => $change['action'] === 'update'
-                    ? $this->describe_updates($condentry, $change['updates'] ?? [])
+                    ? $this->describe_updates($condentry, $updates)
                     : '',
-                'updates'         => $change['updates'] ?? [],
+                'updates'         => $updates,
             ];
         }
 

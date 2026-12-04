@@ -28,7 +28,9 @@ use core_external\external_api;
 use core_external\external_function_parameters;
 use core_external\external_single_structure;
 use core_external\external_value;
+use report_unlocker\local\ai_updates;
 use report_unlocker\local\condition_writer;
+use report_unlocker\local\conditions;
 
 /**
  * Applies a set of AI-proposed condition changes to course modules and sections.
@@ -78,10 +80,15 @@ class ai_apply extends external_api {
         $validtargets = ['module', 'section'];
         $validactions = ['delete', 'update'];
 
-        $moduleupdates  = [];
-        $sectionupdates = [];
+        // Every change to one activity or section goes into a single entry: condition indices
+        // refer to the stored JSON, and each entry is applied to it, so two entries for the
+        // same target would overwrite each other.
+        $grouped = ['module' => [], 'section' => []];
 
         foreach ($changes as $change) {
+            if (!is_array($change)) {
+                continue;
+            }
             $target = (string) ($change['target'] ?? '');
             $id     = (int) ($change['id'] ?? 0);
             $index  = (int) ($change['condition_index'] ?? 0);
@@ -95,61 +102,112 @@ class ai_apply extends external_api {
                 continue;
             }
 
+            $grouped[$target][$id] ??= ['removals' => [], 'updates' => []];
             if ($action === 'delete') {
-                $removals = [$index];
-                $updates  = [];
+                $grouped[$target][$id]['removals'][] = $index;
             } else {
-                $removals   = [];
-                $rawupdates = (array) ($change['updates'] ?? []);
-
-                $updates = [];
-                foreach ($rawupdates as $field => $value) {
-                    $field = (string) $field;
-                    if (!preg_match('/^[a-z_]{1,20}$/i', $field)) {
-                        continue;
-                    }
-                    // The AI never sees a profile condition's value (assistant::HIDDEN_VALUE), so
-                    // a value arriving here is not the teacher's and must not overwrite the stored one.
-                    if ($field === 'v') {
-                        continue;
-                    }
-                    if (is_null($value)) {
-                        $updates[$index][$field] = null;
-                    } else if (is_float($value) || (is_string($value) && strpos($value, '.') !== false)) {
-                        $updates[$index][$field] = (float) $value;
-                    } else if (is_bool($value)) {
-                        $updates[$index][$field] = (bool) $value;
-                    } else {
-                        $updates[$index][$field] = (int) $value;
-                    }
-                }
+                $grouped[$target][$id]['updates'][$index] = array_merge(
+                    $grouped[$target][$id]['updates'][$index] ?? [],
+                    (array) ($change['updates'] ?? [])
+                );
             }
+        }
 
-            if ($target === 'module') {
-                $moduleupdates[] = [
-                    'cmid'         => $id,
-                    'updates'      => $updates,
-                    'removals'     => $removals,
-                    'op'           => null,
-                    'showcupdates' => [],
-                    'show'         => null,
-                ];
-            } else {
-                $sectionupdates[] = [
-                    'sectionid'    => $id,
-                    'updates'      => $updates,
-                    'removals'     => $removals,
-                    'op'           => null,
-                    'showcupdates' => [],
-                    'show'         => null,
-                ];
+        $moduletypes  = self::get_condition_types('course_modules', $courseid, array_keys($grouped['module']));
+        $sectiontypes = self::get_condition_types('course_sections', $courseid, array_keys($grouped['section']));
+
+        $moduleupdates = [];
+        foreach ($grouped['module'] as $cmid => $entry) {
+            if (!isset($moduletypes[$cmid])) {
+                continue;
             }
+            $moduleupdates[] = [
+                'cmid'         => $cmid,
+                'updates'      => self::clean_updates($entry['updates'], $moduletypes[$cmid]),
+                'removals'     => $entry['removals'],
+                'op'           => null,
+                'showcupdates' => [],
+                'show'         => null,
+            ];
+        }
+
+        $sectionupdates = [];
+        foreach ($grouped['section'] as $sectionid => $entry) {
+            if (!isset($sectiontypes[$sectionid])) {
+                continue;
+            }
+            $sectionupdates[] = [
+                'sectionid'    => $sectionid,
+                'updates'      => self::clean_updates($entry['updates'], $sectiontypes[$sectionid]),
+                'removals'     => $entry['removals'],
+                'op'           => null,
+                'showcupdates' => [],
+                'show'         => null,
+            ];
         }
 
         condition_writer::save_module($courseid, $moduleupdates);
         condition_writer::save_section($courseid, $sectionupdates);
 
         return ['applied' => true];
+    }
+
+    /**
+     * Returns the type of every top-level condition of the given modules or sections of a course.
+     *
+     * Records from another course are left out, so their changes are dropped.
+     *
+     * @param string $table Either 'course_modules' or 'course_sections'.
+     * @param int $courseid Course ID.
+     * @param int[] $ids Module or section IDs.
+     * @return array Map of id => [condition index => type].
+     */
+    private static function get_condition_types(string $table, int $courseid, array $ids): array {
+        global $DB;
+
+        if (!in_array($table, ['course_modules', 'course_sections'], true)) {
+            throw new \coding_exception('Unexpected table: ' . $table);
+        }
+        if (empty($ids)) {
+            return [];
+        }
+
+        [$insql, $params] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'id');
+        $params['course'] = $courseid;
+        $records = $DB->get_records_sql(
+            "SELECT id, availability FROM {{$table}} WHERE course = :course AND id $insql",
+            $params
+        );
+
+        $types = [];
+        foreach ($records as $record) {
+            $types[(int) $record->id] = [];
+            foreach (conditions::parse_all($record->availability) as $cond) {
+                $types[(int) $record->id][$cond['index']] = $cond['type'];
+            }
+        }
+        return $types;
+    }
+
+    /**
+     * Keeps, for each condition, only the updates its type allows.
+     *
+     * @param array $updates Map of condition index => [field => value].
+     * @param array $types Map of condition index => type.
+     * @return array Map of condition index => [field => value], without empty entries.
+     */
+    private static function clean_updates(array $updates, array $types): array {
+        $clean = [];
+        foreach ($updates as $index => $fields) {
+            if (!isset($types[$index])) {
+                continue;
+            }
+            $fields = ai_updates::clean($types[$index], $fields);
+            if (!empty($fields)) {
+                $clean[$index] = $fields;
+            }
+        }
+        return $clean;
     }
 
     /**

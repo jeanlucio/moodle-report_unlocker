@@ -123,6 +123,9 @@ class condition_writer {
      *   - 'updates'  => [conditionindex => [field => value|null]]
      *   - 'removals' => [conditionindex, ...]
      *
+     * Each cmid must appear only once: every entry is applied to the stored JSON, so a
+     * second entry for the same cmid would overwrite the first.
+     *
      * Pre-loads all records in a single query. Cache is rebuilt only if anything changed.
      *
      * @param int $courseid Course ID used to validate ownership and rebuild cache.
@@ -185,6 +188,9 @@ class condition_writer {
      *   - 'sectionid' => int
      *   - 'updates'   => [conditionindex => [field => value|null]]
      *   - 'removals'  => [conditionindex, ...]
+     *
+     * Each sectionid must appear only once: every entry is applied to the stored JSON, so a
+     * second entry for the same sectionid would overwrite the first.
      *
      * Pre-loads all records in a single query. Cache is rebuilt only if anything changed.
      *

@@ -68,4 +68,121 @@ final class ai_apply_test extends \advanced_testcase {
         $availability = json_decode($DB->get_field('course_modules', 'availability', ['id' => $mod->cmid]), true);
         $this->assertSame('2024123', $availability['c'][0]['v']);
     }
+
+    /**
+     * Text values are written as text: a date's direction and a profile operator used to be
+     * turned into 0, which broke the condition.
+     */
+    public function test_text_values_are_kept_as_text(): void {
+        $this->resetAfterTest();
+
+        [$course, $cmid] = $this->create_course_with_conditions([
+            ['type' => 'date', 'd' => '>=', 't' => 1000000],
+            ['type' => 'profile', 'sf' => 'department', 'op' => 'isequalto', 'v' => 'Sales'],
+        ]);
+
+        $this->apply($course->id, [
+            ['target' => 'module', 'id' => $cmid, 'condition_index' => 0, 'action' => 'update',
+                'updates' => ['d' => 'until', 't' => 2000000]],
+            ['target' => 'module', 'id' => $cmid, 'condition_index' => 1, 'action' => 'update',
+                'updates' => ['op' => 'contains']],
+        ]);
+
+        $conditions = $this->get_conditions($cmid);
+        $this->assertSame(['type' => 'date', 'd' => '<', 't' => 2000000], $conditions[0]);
+        $this->assertSame('contains', $conditions[1]['op']);
+        $this->assertSame('Sales', $conditions[1]['v']);
+    }
+
+    /**
+     * Fields the condition type does not have are not written, and its own fields cannot be removed.
+     */
+    public function test_fields_outside_the_condition_type_are_ignored(): void {
+        $this->resetAfterTest();
+
+        [$course, $cmid] = $this->create_course_with_conditions([['type' => 'group', 'id' => 5]]);
+
+        $this->apply($course->id, [
+            ['target' => 'module', 'id' => $cmid, 'condition_index' => 0, 'action' => 'update',
+                'updates' => ['type' => null, 'min' => 50, 'item_qty' => 2]],
+        ]);
+
+        $this->assertSame([['type' => 'group', 'id' => 5]], $this->get_conditions($cmid));
+    }
+
+    /**
+     * Several changes to one activity in the same request are all applied, with indices that
+     * refer to the conditions as they were before the request.
+     */
+    public function test_several_changes_to_one_activity_are_all_applied(): void {
+        $this->resetAfterTest();
+
+        [$course, $cmid] = $this->create_course_with_conditions([
+            ['type' => 'group', 'id' => 5],
+            ['type' => 'date', 'd' => '>=', 't' => 1000000],
+            ['type' => 'grade', 'id' => 9, 'min' => 40.0],
+        ]);
+
+        $this->apply($course->id, [
+            ['target' => 'module', 'id' => $cmid, 'condition_index' => 0, 'action' => 'delete'],
+            ['target' => 'module', 'id' => $cmid, 'condition_index' => 1, 'action' => 'update',
+                'updates' => ['t' => 2000000]],
+            ['target' => 'module', 'id' => $cmid, 'condition_index' => 2, 'action' => 'update',
+                'updates' => ['min' => 60]],
+        ]);
+
+        $this->assertSame([
+            ['type' => 'date', 'd' => '>=', 't' => 2000000],
+            ['type' => 'grade', 'id' => 9, 'min' => 60],
+        ], $this->get_conditions($cmid));
+    }
+
+    /**
+     * Creates a course with one activity restricted by the given conditions, and logs in an editing teacher.
+     *
+     * @param array $conditions Top-level conditions of the activity.
+     * @return array [stdClass $course, int $cmid]
+     */
+    private function create_course_with_conditions(array $conditions): array {
+        global $DB;
+
+        $course  = $this->getDataGenerator()->create_course();
+        $teacher = $this->getDataGenerator()->create_and_enrol($course, 'editingteacher');
+        $mod     = $this->getDataGenerator()->create_module('assign', ['course' => $course->id]);
+        $DB->set_field(
+            'course_modules',
+            'availability',
+            json_encode(['op' => '&', 'c' => $conditions, 'showc' => array_fill(0, count($conditions), true)]),
+            ['id' => $mod->cmid]
+        );
+        rebuild_course_cache($course->id, true);
+        $this->setUser($teacher);
+
+        return [$course, (int) $mod->cmid];
+    }
+
+    /**
+     * Calls the web service with the given changes.
+     *
+     * @param int $courseid Course ID.
+     * @param array $changes Changes to apply.
+     */
+    private function apply(int $courseid, array $changes): void {
+        $result = ai_apply::execute($courseid, json_encode($changes));
+        $result = \core_external\external_api::clean_returnvalue(ai_apply::execute_returns(), $result);
+        $this->assertTrue($result['applied']);
+    }
+
+    /**
+     * Returns the stored top-level conditions of an activity.
+     *
+     * @param int $cmid Course module ID.
+     * @return array
+     */
+    private function get_conditions(int $cmid): array {
+        global $DB;
+
+        $availability = json_decode($DB->get_field('course_modules', 'availability', ['id' => $cmid]), true);
+        return $availability['c'];
+    }
 }
