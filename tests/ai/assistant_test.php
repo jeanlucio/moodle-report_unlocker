@@ -126,4 +126,99 @@ final class assistant_test extends \advanced_testcase {
         $this->assertSame((int) $second->cmid, $rows[0]['id']);
         $this->assertSame(['op' => 'contains'], $rows[0]['updates']);
     }
+
+    /**
+     * Data provider for test_datetime_to_timestamp().
+     *
+     * @return array
+     */
+    public static function datetime_provider(): array {
+        return [
+            'date and time in Sao Paulo' => ['America/Sao_Paulo', '2026-06-30 15:40', gmmktime(18, 40, 0, 6, 30, 2026)],
+            'same text in Lisbon summer time' => ['Europe/Lisbon', '2026-06-30 15:40', gmmktime(14, 40, 0, 6, 30, 2026)],
+            'with seconds' => ['America/Sao_Paulo', '2026-06-30 15:40:30', gmmktime(18, 40, 30, 6, 30, 2026)],
+            'date only is midnight' => ['America/Sao_Paulo', '2026-06-30', gmmktime(3, 0, 0, 6, 30, 2026)],
+            'surrounding spaces' => ['America/Sao_Paulo', '  2026-06-30 15:40 ', gmmktime(18, 40, 0, 6, 30, 2026)],
+            'day that does not exist' => ['America/Sao_Paulo', '2026-02-30 10:00', null],
+            'hour that does not exist' => ['America/Sao_Paulo', '2026-06-30 25:00', null],
+            'other date format' => ['America/Sao_Paulo', '30/06/2026 15:40', null],
+            'ISO separator' => ['America/Sao_Paulo', '2026-06-30T15:40', null],
+            'unix timestamp' => ['America/Sao_Paulo', '1782841200', null],
+            'empty' => ['America/Sao_Paulo', '', null],
+        ];
+    }
+
+    /**
+     * The date the AI writes is read in the teacher's timezone, and anything that is not an exact
+     * "YYYY-MM-DD[ HH:MM[:SS]]" date is refused, so a malformed date is never saved.
+     *
+     * @dataProvider datetime_provider
+     * @param string $timezone The teacher's timezone.
+     * @param string $value The date written by the AI.
+     * @param int|null $expected The expected Unix timestamp, or null when refused.
+     */
+    public function test_datetime_to_timestamp(string $timezone, string $value, ?int $expected): void {
+        $this->resetAfterTest();
+        $course = $this->getDataGenerator()->create_course();
+        $this->setUser($this->getDataGenerator()->create_user(['timezone' => $timezone]));
+
+        $assistant = new assistant($course->id);
+        $method = new \ReflectionMethod($assistant, 'datetime_to_timestamp');
+
+        $this->assertSame($expected, $method->invoke($assistant, $value));
+    }
+
+    /**
+     * The AI response is read with or without a code fence; invalid changes are skipped, and a
+     * date is turned into a timestamp on the server (an unreadable date drops its change).
+     */
+    public function test_parse_response(): void {
+        $this->resetAfterTest();
+        $course = $this->getDataGenerator()->create_course();
+        $this->setUser($this->getDataGenerator()->create_user(['timezone' => 'America/Sao_Paulo']));
+        $assistant = new assistant($course->id);
+        $parse = new \ReflectionMethod($assistant, 'parse_response');
+
+        $response = json_encode([
+            'summary' => 'Move the deadline',
+            'changes' => [
+                ['target' => 'module', 'id' => 4, 'condition_index' => 1, 'action' => 'update',
+                    'updates' => ['datetime' => '2026-06-30 15:40', 'd' => '<']],
+                ['target' => 'section', 'id' => 7, 'condition_index' => 0, 'action' => 'delete'],
+                ['target' => 'module', 'id' => 5, 'condition_index' => 0, 'action' => 'update',
+                    'updates' => ['datetime' => 'next Friday']],
+                ['target' => 'course', 'id' => 4, 'condition_index' => 0, 'action' => 'delete'],
+                ['target' => 'module', 'id' => 0, 'condition_index' => 0, 'action' => 'delete'],
+                ['target' => 'module', 'id' => 4, 'condition_index' => 0, 'action' => 'replace'],
+                ['target' => 'module', 'id' => 4, 'condition_index' => 0, 'action' => 'update'],
+            ],
+        ]);
+
+        [$summary, $changes] = $parse->invoke($assistant, "\x60\x60\x60json\n" . $response . "\n\x60\x60\x60");
+
+        $this->assertSame('Move the deadline', $summary);
+        $this->assertSame([
+            ['target' => 'module', 'id' => 4, 'condition_index' => 1, 'action' => 'update',
+                'updates' => ['d' => '<', 't' => gmmktime(18, 40, 0, 6, 30, 2026)]],
+            ['target' => 'section', 'id' => 7, 'condition_index' => 0, 'action' => 'delete'],
+        ], $changes);
+    }
+
+    /**
+     * A response that is not a JSON object is refused with the plugin's own error.
+     */
+    public function test_parse_response_refuses_text_that_is_not_json(): void {
+        $this->resetAfterTest();
+        $course = $this->getDataGenerator()->create_course();
+        $assistant = new assistant($course->id);
+        $parse = new \ReflectionMethod($assistant, 'parse_response');
+
+        try {
+            $parse->invoke($assistant, 'Sorry, I cannot help with that.');
+            $this->fail('A response that is not JSON must be refused.');
+        } catch (\moodle_exception $e) {
+            $this->assertSame('ai_parse_failed', $e->errorcode);
+            $this->assertSame('report_unlocker', $e->module);
+        }
+    }
 }

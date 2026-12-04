@@ -1,46 +1,53 @@
 # 🧪 Testes Automatizados
 
-Unlocker inclui **117 casos de teste PHPUnit** e uma suíte Behat com **25 cenários**, executados
+Unlocker inclui **130 casos de teste PHPUnit** e uma suíte Behat com **25 cenários**, executados
 em todo push de CI na matriz completa (Moodle 4.5 → 5.x, PostgreSQL e MariaDB).
 
 ### PHPUnit — Testes Unitários e de Integração
 
 | Arquivo de teste | Casos | O que é coberto |
 |-------------------|------:|------------------|
-| `ai/assistant_test.php` | 3 | A classe do assistente pode ser construída a partir do conjunto de condições de um curso real sem erro; o valor de uma restrição por campo de perfil nunca chega ao prompt enviado à IA (só um marcador); e a prévia mantém só as mudanças que cada tipo de restrição permite, então um novo valor de perfil proposto pela IA nunca é mostrado nem aplicado. O ciclo de requisição/resposta de IA em si é exercitado pela suíte Behat e por verificação manual contra um provedor real, não mockado aqui |
+| `ai/assistant_test.php` | 16 | A classe do assistente pode ser construída a partir do conjunto de condições de um curso real sem erro; o valor de uma restrição por campo de perfil nunca chega ao prompt enviado à IA (só um marcador); a prévia mantém só as mudanças que cada tipo de restrição permite, então um novo valor de perfil proposto pela IA nunca é mostrado nem aplicado; a resposta da IA é lida com ou sem bloco de código, mudanças inválidas são ignoradas e uma resposta que não é JSON é recusada; e a data que a IA escreve é lida no fuso do professor, recusando o que não for exatamente `AAAA-MM-DD[ HH:MM[:SS]]` (11 casos de data set). A chamada ao provedor de IA em si é verificada à mão contra um provedor real, não mockada aqui |
 | `external/ai_apply_test.php` | 4 | O web service que aplica as mudanças da IA: o valor guardado de uma restrição de perfil nunca é sobrescrito; valores de texto (a direção de uma data, o operador de perfil) são gravados como texto; campos que o tipo de restrição não tem são ignorados e os campos dele não podem ser removidos; e várias mudanças na mesma atividade num único pedido são todas aplicadas, com índices que se referem às restrições como estavam |
 | `local/ai_policy_test.php` | 4 | A conferência da política de uso de IA: quem não aceitou é recusado e passa depois de aceitar; um pedido sem usuário por trás passa; o aceite de um usuário não vale para outro; e o serviço de IA não envia nada para quem não aceitou |
 | `local/ai_updates_test.php` | 25 | Validação das mudanças propostas pela IA por tipo de restrição (25 casos de data set): campos inteiros, numéricos-ou-nulos e de lista fixa; "from"/"until" convertidos na direção de data guardada; valores fora do intervalo, fracionários, booleanos e não numéricos descartados; valor e campo de perfil nunca alteráveis; grupos aninhados e restrições de outros plugins não editáveis |
 | `local/condition_writer_test.php` | 43 | A lógica pura de análise e reescrita por trás de toda edição inline e remoção em massa: JSON malformado/vazio/sem a chave `c` permanece intocado; atualizações de campo (data, grupo, nota mín/máx, operador/valor de perfil), desabilitação de campo via valor `null`, remoção de condição única/do meio/de todas com reindexação; atualização e remoção combinadas em uma única chamada; o `opchange` com os quatro operadores (`&`/`|`/`!&`/`!|`), incluindo casos de no-op e preservação do valor existente; alternância de `showc` por condição e reindexação após remoção; a flag global `showchange` e sua interação com o `showc` por condição; as transições de operador AND→OR e OR→AND alternando corretamente entre os mecanismos de visibilidade `show` global e `showc` por condição; e o caminho completo de persistência em BD via `save_module_conditions()`/`save_section_conditions()` — escrita de campo/`op`/`showc`/`show` global, isolamento entre cursos (um ID de atividade ou seção de outro curso é ignorado silenciosamente), e atualizações independentes em lote em várias atividades numa única chamada |
 | `local/conditions_test.php` | 35 | Leitura e formatação dos dados de restrição para o relatório: entrada vazia/malformada/sem a chave `c` não retorna condições (6 variantes de data set); cada tipo de condição suportado é analisado preservando seu índice original no array e mantendo todos os campos brutos em `data`; grupos aninhados AND/OR são retornados como o tipo distinto `nested` em vez de expandidos; o `showc` por condição é lido com seu padrão `true` quando ausente; as buscas de `groups`/`groupings`/campos de perfil retornam mapas id→nome escopados ao curso que nunca vazam grupos de outro curso; geração da lista de seções do painel de filtros com números sequenciais; descoberta de condições em nível de módulo e de seção (curso vazio, restrição única, múltiplas restrições, e deduplicação de tipos para o menu de filtro); e descoberta de atividades com rastreamento de conclusão, excluindo módulos com rastreamento desabilitado |
 | `privacy/provider_test.php` | 3 | Privacy API: a classe implementa a interface `null_provider` do Moodle, e `get_reason()` retorna uma chave de string de idioma não vazia que de fato resolve via `get_string()` |
-| **Total** | **117** | |
+| **Total** | **130** | |
 
 ```bash
 vendor/bin/phpunit --testsuite report_unlocker
 ```
 
-**Cobertura de linhas por classe** (`moodle-coverage`, PHPUnit + Xdebug):
+**Cobertura de linhas por arquivo** (`moodle-coverage`, PHPUnit + Xdebug, 04/12/2026). Os números
+contam toda linha que a suíte executa, não só o que o `@covers` de cada teste nomeia:
 
-| Classe | Cobertura de linhas | Cobertura de métodos |
-|--------|:--------------------:|:----------------------:|
-| `local\condition_writer` | 96,00% (96/100) | 0,00% (0/3)\* |
-| `local\conditions` | 65,68% (111/169) | 70,00% (7/10) |
-| `privacy\provider` | 100,00% (1/1) | 100,00% (1/1) |
-| `ai\assistant` | 1,03% (3/291) | 10,00% (1/10) |
-| **Geral (8 classes)** | **17,50% (211/1206)** | **21,43% (9/42)** |
+| Arquivo | Cobertura de linhas | Métodos executados |
+|---------|:--------------------:|:------------------:|
+| `local\ai_updates` | 100% (22/22) | 1/1 |
+| `privacy\provider` | 100% (1/1) | 1/1 |
+| `local\condition_writer` | 98% (98/100) | 1/3\* |
+| `external\ai_apply` | 83% (79/95) | 2/5\* |
+| `local\ai_policy` | 80% (4/5) | 1/2 |
+| `local\conditions` | 66% (111/169) | 7/10 |
+| `ai\assistant` | 62% (194/313) | 4/10 |
+| `ai\service` | 4% (2/52) | 0/5 |
+| `external\ai_chat` | 0% (0/51) | 0/3 |
+| `form\conditions_form` | 0% (0/464) | 0/7 |
+| `lib.php` | 0% (0/10) | 0/1 |
+| **Total (11 arquivos)** | **39,9% (511/1282)** | |
 
-\* Os métodos de `condition_writer` são `static`; o contador de cobertura de métodos do
-PHPUnit não credita os pontos de entrada estáticos da mesma forma, mesmo com as linhas
-internas sendo exercitadas.
+\* Um método só conta quando todas as suas linhas rodam; um método com um único ramo sem teste
+não é contado, mesmo com a maior parte das linhas executada.
 
-O número geral é puxado para baixo por quatro classes que o PHPUnit nunca alcança —
-`ai\service`, `external\ai_apply`, `external\ai_chat` e `form\conditions_form` — porque são
-exercitadas pela suíte Behat e por verificação manual com um provedor de IA real, não por
-testes unitários. A baixa cobertura de linhas de `ai\assistant` reflete a mesma divisão: o
-único teste PHPUnit aqui só comprova que a classe é construída corretamente; a lógica real de
-construção de prompt e análise da resposta da IA é coberta pelo Behat e por verificação
-manual, não por um teste unitário isolado.
+O total é puxado para baixo pelo código que precisa de navegador ou de um provedor de IA. O
+formulário do relatório (`form\conditions_form`), a entrada no menu do curso (`lib.php`) e a
+própria página (`index.php`, que o PHPUnit não mede) são exercitados pela suíte Behat. A chamada
+ao provedor de IA (`ai\service`, `external\ai_chat` e `ai\assistant::process()`) não tem teste
+automatizado: é verificada à mão contra um provedor real. Tudo em volta dessa chamada tem teste
+unitário: o prompt (incluindo o valor de perfil oculto), a leitura da resposta da IA e das
+datas, a prévia, a validação das mudanças por tipo e o web service que as aplica.
 
 ### Behat — Testes de Aceitação
 
