@@ -24,6 +24,8 @@
 
 namespace report_unlocker\ai;
 
+use report_unlocker\local\conditions;
+
 /**
  * Tests for report_unlocker\ai\assistant.
  *
@@ -160,6 +162,36 @@ final class assistant_test extends \advanced_testcase {
         $this->assertSame($group . ': Class A & B (#' . $first->id . ')', $rows[0]['cond_summary']);
         $this->assertSame('id=Class C (#' . $second->id . ')', $rows[0]['new_summary']);
         $this->assertStringStartsWith(get_string('dateafter', 'report_unlocker') . ':', $rows[1]['cond_summary']);
+    }
+
+    /**
+     * The preview shows activity and section names as plain text, since the page escapes them,
+     * and each change carries the fingerprint of the condition it was built from.
+     */
+    public function test_preview_names_are_plain_text_and_changes_carry_fingerprints(): void {
+        $this->resetAfterTest();
+        global $DB;
+
+        $course = $this->getDataGenerator()->create_course(['numsections' => 1]);
+        $mod    = $this->getDataGenerator()->create_module('assign', [
+            'course' => $course->id, 'section' => 1, 'name' => 'Quiz & review',
+        ]);
+        $DB->set_field('course_sections', 'name', 'Theory & practice', ['course' => $course->id, 'section' => 1]);
+        $DB->set_field('course_modules', 'availability', json_encode([
+            'op' => '&', 'c' => [['type' => 'date', 'd' => '>=', 't' => 1000000]], 'showc' => [true],
+        ]), ['id' => $mod->cmid]);
+        rebuild_course_cache($course->id, true);
+
+        $assistant = new assistant($course->id);
+        $buildpreview = new \ReflectionMethod($assistant, 'build_preview');
+        $rows = $buildpreview->invoke($assistant, [
+            ['target' => 'module', 'id' => (int) $mod->cmid, 'condition_index' => 0, 'action' => 'delete'],
+        ]);
+
+        $this->assertSame('Quiz & review', $rows[0]['entry_name']);
+        $this->assertSame('Theory & practice', $rows[0]['section_name']);
+        $cond = conditions::get_module_conditions($course->id)[0]['conditions'][0];
+        $this->assertSame(conditions::fingerprint($cond), $rows[0]['fingerprint']);
     }
 
     /**

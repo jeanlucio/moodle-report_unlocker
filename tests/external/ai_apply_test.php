@@ -25,6 +25,7 @@
 namespace report_unlocker\external;
 
 use report_unlocker\ai\assistant;
+use report_unlocker\local\conditions;
 
 /**
  * Tests for report_unlocker\external\ai_apply.
@@ -57,14 +58,11 @@ final class ai_apply_test extends \advanced_testcase {
         rebuild_course_cache($course->id, true);
         $this->setUser($teacher);
 
-        $changes = [
-            ['target' => 'module', 'id' => $mod->cmid, 'condition_index' => 0, 'action' => 'update',
+        $this->apply($course->id, [
+            ['target' => 'module', 'id' => (int) $mod->cmid, 'condition_index' => 0, 'action' => 'update',
                 'updates' => ['v' => assistant::HIDDEN_VALUE]],
-        ];
-        $result = ai_apply::execute($course->id, json_encode($changes));
-        $result = \core_external\external_api::clean_returnvalue(ai_apply::execute_returns(), $result);
+        ]);
 
-        $this->assertTrue($result['applied']);
         $availability = json_decode($DB->get_field('course_modules', 'availability', ['id' => $mod->cmid]), true);
         $this->assertSame('2024123', $availability['c'][0]['v']);
     }
@@ -173,6 +171,47 @@ final class ai_apply_test extends \advanced_testcase {
     }
 
     /**
+     * A change confirmed in a preview is not applied once the condition at its index is another
+     * one: applying the same deletion twice removes one restriction, not two.
+     */
+    public function test_change_to_a_condition_that_changed_since_the_preview_is_refused(): void {
+        $this->resetAfterTest();
+
+        [$course, $cmid] = $this->create_course_with_conditions([
+            ['type' => 'date', 'd' => '>=', 't' => 1000000],
+            ['type' => 'grade', 'id' => 9, 'min' => 40],
+        ]);
+        $delete = $this->with_fingerprints([
+            ['target' => 'module', 'id' => $cmid, 'condition_index' => 0, 'action' => 'delete'],
+        ]);
+
+        $this->apply($course->id, $delete);
+        try {
+            $this->apply($course->id, $delete);
+            $this->fail('The second deletion was applied.');
+        } catch (\moodle_exception $e) {
+            $this->assertSame('ai_changes_outdated', $e->errorcode);
+        }
+
+        $this->assertSame([['type' => 'grade', 'id' => 9, 'min' => 40]], $this->get_conditions($cmid));
+    }
+
+    /**
+     * A change without the fingerprint of the previewed condition is refused.
+     */
+    public function test_change_without_fingerprint_is_refused(): void {
+        $this->resetAfterTest();
+
+        [$course, $cmid] = $this->create_course_with_conditions([['type' => 'date', 'd' => '>=', 't' => 1000000]]);
+
+        $this->expectException(\moodle_exception::class);
+        $this->expectExceptionMessage(get_string('ai_changes_outdated', 'report_unlocker'));
+        ai_apply::execute($course->id, json_encode([
+            ['target' => 'module', 'id' => $cmid, 'condition_index' => 0, 'action' => 'delete'],
+        ]));
+    }
+
+    /**
      * Replaces the top-level conditions of an activity.
      *
      * @param int $cmid Course module ID.
@@ -215,12 +254,35 @@ final class ai_apply_test extends \advanced_testcase {
     }
 
     /**
-     * Calls the web service with the given changes.
+     * Adds to each change the fingerprint of the stored condition it targets, as the preview does.
+     *
+     * @param array $changes Changes without fingerprints.
+     * @return array The changes with fingerprints.
+     */
+    private function with_fingerprints(array $changes): array {
+        global $DB;
+
+        foreach ($changes as $key => $change) {
+            $table = $change['target'] === 'module' ? 'course_modules' : 'course_sections';
+            foreach (conditions::parse_all($DB->get_field($table, 'availability', ['id' => $change['id']])) as $cond) {
+                if ($cond['index'] === $change['condition_index']) {
+                    $changes[$key]['fingerprint'] = conditions::fingerprint($cond);
+                }
+            }
+        }
+        return $changes;
+    }
+
+    /**
+     * Calls the web service with the given changes, fingerprinted as in the preview unless they already are.
      *
      * @param int $courseid Course ID.
      * @param array $changes Changes to apply.
      */
     private function apply(int $courseid, array $changes): void {
+        if (!isset($changes[0]['fingerprint'])) {
+            $changes = $this->with_fingerprints($changes);
+        }
         $result = ai_apply::execute($courseid, json_encode($changes));
         $result = \core_external\external_api::clean_returnvalue(ai_apply::execute_returns(), $result);
         $this->assertTrue($result['applied']);

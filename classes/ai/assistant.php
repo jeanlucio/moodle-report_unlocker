@@ -115,6 +115,7 @@ class assistant {
                 'id'              => $row['id'],
                 'condition_index' => $row['condition_index'],
                 'action'          => $row['action'],
+                'fingerprint'     => $row['fingerprint'],
             ];
             if ($row['action'] === 'update') {
                 $change['updates'] = $row['updates'];
@@ -422,8 +423,9 @@ class assistant {
             $secindex[$sec['id']] = $sec;
         }
 
-        $validator = ai_updates::for_course($this->courseid);
-        $modinfo   = get_fast_modinfo($this->courseid);
+        $validator     = ai_updates::for_course($this->courseid);
+        $coursecontext = \context_course::instance($this->courseid);
+        $modinfo       = get_fast_modinfo($this->courseid);
         $course    = $modinfo->get_course();
         $sectionnames = [];
         foreach ($modinfo->get_section_info_all() as $section) {
@@ -461,15 +463,19 @@ class assistant {
             }
 
             $sectionnum  = $entry['sectionnum'];
-            $sectionname = $sectionnames[$sectionnum]
-                ?? get_string('section', 'report_unlocker', $sectionnum);
+            // The section name comes formatted, as HTML; the preview is plain text.
+            $sectionname = text::plain_string(
+                $sectionnames[$sectionnum] ?? get_string('section', 'report_unlocker', $sectionnum),
+                $coursecontext
+            );
 
             $rows[] = [
                 'target'          => $target,
                 'id'              => $id,
                 'condition_index' => $index,
                 'action'          => $change['action'],
-                'entry_name'      => $entry['name'],
+                'fingerprint'     => conditions::fingerprint($condentry),
+                'entry_name'      => text::plain_string($entry['name'], $coursecontext),
                 'section_num'     => $sectionnum,
                 'section_name'    => $sectionname,
                 'cond_type'       => $condentry['type'],

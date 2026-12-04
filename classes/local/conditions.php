@@ -33,6 +33,19 @@ namespace report_unlocker\local;
  */
 class conditions {
     /**
+     * Returns a fingerprint of a condition's stored settings.
+     *
+     * Lets a change confirmed in a preview be checked against the condition as it is when the
+     * change is applied: the index alone may point to another condition by then.
+     *
+     * @param array $cond Condition entry from parse_all().
+     * @return string
+     */
+    public static function fingerprint(array $cond): string {
+        return sha1(json_encode($cond['data']));
+    }
+
+    /**
      * Parses an availability JSON string and returns all recognized condition entries.
      * Nested restriction sets (objects without a 'type' key) are silently skipped.
      *

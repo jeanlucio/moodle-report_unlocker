@@ -84,6 +84,8 @@ class ai_apply extends external_api {
         // refer to the stored JSON, and each entry is applied to it, so two entries for the
         // same target would overwrite each other.
         $grouped = ['module' => [], 'section' => []];
+        // The fingerprint of each condition as the preview showed it, by target, id and index.
+        $fingerprints = ['module' => [], 'section' => []];
 
         foreach ($changes as $change) {
             if (!is_array($change)) {
@@ -102,6 +104,7 @@ class ai_apply extends external_api {
                 continue;
             }
 
+            $fingerprints[$target][$id][$index] = (string) ($change['fingerprint'] ?? '');
             $grouped[$target][$id] ??= ['removals' => [], 'updates' => []];
             if ($action === 'delete') {
                 $grouped[$target][$id]['removals'][] = $index;
@@ -116,6 +119,24 @@ class ai_apply extends external_api {
         $moduleconds  = self::get_conditions('course_modules', $courseid, array_keys($grouped['module']));
         $sectionconds = self::get_conditions('course_sections', $courseid, array_keys($grouped['section']));
         $validator    = ai_updates::for_course($courseid);
+
+        // A change applies to the condition the teacher saw. If the restrictions changed since the
+        // preview (another tab, the report form, a second click), an index may now point to another
+        // condition, and deleting it would remove a restriction nobody confirmed: apply nothing.
+        foreach ($fingerprints as $target => $entries) {
+            $conds = $target === 'module' ? $moduleconds : $sectionconds;
+            foreach ($entries as $id => $byindex) {
+                if (!isset($conds[$id])) {
+                    continue;
+                }
+                foreach ($byindex as $index => $fingerprint) {
+                    $current = isset($conds[$id][$index]) ? conditions::fingerprint($conds[$id][$index]) : '';
+                    if ($current === '' || !hash_equals($current, $fingerprint)) {
+                        throw new \moodle_exception('ai_changes_outdated', 'report_unlocker');
+                    }
+                }
+            }
+        }
 
         $moduleupdates = [];
         foreach ($grouped['module'] as $cmid => $entry) {

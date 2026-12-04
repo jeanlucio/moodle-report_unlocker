@@ -31,6 +31,9 @@ let courseId = 0;
 /** @type {array} Pending changes confirmed by the teacher. */
 let pendingChanges = [];
 
+/** @type {boolean} Whether a message is being sent, so a second Enter does not send it again. */
+let sending = false;
+
 /**
  * Initialises the AI chat assistant button and modal.
  *
@@ -40,11 +43,22 @@ export const init = (cid) => {
     courseId = cid;
 
     const btn = document.getElementById('report-unlocker-ai-btn');
-    if (!btn) {
+    const modal = document.getElementById('report-unlocker-ai-modal');
+    if (!btn || !modal) {
         return;
     }
 
     btn.addEventListener('click', openModal);
+
+    // Registered once here: the modal element is reused every time it opens.
+    modal.querySelector('#ru-ai-send-btn').addEventListener('click', sendMessage);
+    modal.querySelector('#ru-ai-input').addEventListener('keydown', e => {
+        if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            sendMessage();
+        }
+    });
+    modal.querySelector('#ru-ai-confirm-btn').addEventListener('click', applyChanges);
 };
 
 /**
@@ -59,15 +73,6 @@ const openModal = () => {
     require(['theme_boost/bootstrap/modal'], BootstrapModal => {
         new BootstrapModal(modal).show();
     });
-
-    modal.querySelector('#ru-ai-send-btn').addEventListener('click', sendMessage);
-    modal.querySelector('#ru-ai-input').addEventListener('keydown', e => {
-        if (e.key === 'Enter' && !e.shiftKey) {
-            e.preventDefault();
-            sendMessage();
-        }
-    });
-    modal.querySelector('#ru-ai-confirm-btn').addEventListener('click', applyChanges);
 };
 
 /**
@@ -93,19 +98,20 @@ const sendMessage = async() => {
     const input = modal.querySelector('#ru-ai-input');
     const message = input.value.trim();
 
-    if (message === '') {
+    if (message === '' || sending) {
         return;
     }
-
-    if (!await ensureAiPolicy()) {
-        return;
-    }
-
-    setLoading(true);
-    hideError();
-    hidePreview();
+    sending = true;
 
     try {
+        if (!await ensureAiPolicy()) {
+            return;
+        }
+
+        setLoading(true);
+        hideError();
+        hidePreview();
+
         const data = await ajax.call([{
             methodname: 'report_unlocker_send_message',
             args: {courseid: courseId, message: message},
@@ -122,6 +128,7 @@ const sendMessage = async() => {
     } catch (err) {
         showError(err.message || await getString('ai_request_failed', 'report_unlocker'));
     } finally {
+        sending = false;
         setLoading(false);
     }
 };

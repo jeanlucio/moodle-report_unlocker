@@ -28,6 +28,7 @@ $string['activitynotfound'] = 'Activity not found (#{$a})';
 $string['ai_action_delete'] = 'Remove';
 $string['ai_action_update'] = 'Update';
 $string['ai_assistant'] = 'AI Assistant';
+$string['ai_changes_outdated'] = 'The restrictions changed after this preview was made, so nothing was applied. Ask the assistant again.';
 $string['ai_col_action'] = 'Action';
 $string['ai_col_activity'] = 'Activity / Section';
 $string['ai_col_condition'] = 'Current condition';

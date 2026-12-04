@@ -29,7 +29,8 @@ Ele gera uma prévia e não aplica nada sem confirmação explícita. A resposta
 como não confiável: cada mudança proposta é conferida no servidor, antes da prévia e de novo
 antes de ser gravada. Os ids precisam ser itens do curso, a faixa de nota precisa ficar entre 0
 e 100 com o mínimo menor que o máximo, e uma mudança que deixaria a restrição ilegível para o
-Moodle é descartada.
+Moodle é descartada. Se as restrições mudaram depois da prévia, nada é aplicado e o professor
+é convidado a pedir ao assistente de novo.
 
 O plugin não chama o provedor de IA diretamente: o pedido passa pelo `core_ai` ou pela Central
 de IA (AI Hub), cujas declarações na Privacy API cobrem o destino externo e o registro dos
