@@ -59,4 +59,62 @@ final class assistant_test extends \advanced_testcase {
 
         $this->assertInstanceOf(assistant::class, $assistant);
     }
+
+    /**
+     * A profile condition's comparison value often identifies one student, so it must
+     * never reach the prompt sent to the AI provider.
+     */
+    public function test_profile_value_is_not_sent_to_the_ai(): void {
+        $this->resetAfterTest();
+        global $DB;
+
+        $course = $this->getDataGenerator()->create_course();
+        $mod    = $this->getDataGenerator()->create_module('assign', ['course' => $course->id]);
+        $DB->set_field(
+            'course_modules',
+            'availability',
+            json_encode([
+                'op' => '&',
+                'c' => [['type' => 'profile', 'sf' => 'email', 'op' => 'isequalto', 'v' => 'student.one@example.com']],
+                'showc' => [true],
+            ]),
+            ['id' => $mod->cmid]
+        );
+        rebuild_course_cache($course->id, true);
+
+        $assistant = new assistant($course->id);
+        $buildcontext = new \ReflectionMethod($assistant, 'build_context');
+        $buildprompt  = new \ReflectionMethod($assistant, 'build_prompt');
+        $prompt = $buildprompt->invoke($assistant, 'Remove the profile restriction', $buildcontext->invoke($assistant));
+
+        $this->assertStringNotContainsString('student.one@example.com', $prompt);
+        $this->assertStringContainsString(assistant::HIDDEN_VALUE, $prompt);
+        $this->assertStringContainsString('sf:email', $prompt);
+    }
+
+    /**
+     * A new profile value proposed by the AI is dropped: it could only be the placeholder
+     * or a guess. A change left with nothing to update is dropped too.
+     */
+    public function test_ai_cannot_change_profile_value(): void {
+        $this->resetAfterTest();
+        $course = $this->getDataGenerator()->create_course();
+        $assistant = new assistant($course->id);
+        $parse = new \ReflectionMethod($assistant, 'parse_response');
+
+        $response = json_encode([
+            'summary' => 'Summary',
+            'changes' => [
+                ['target' => 'module', 'id' => 7, 'condition_index' => 0, 'action' => 'update',
+                    'updates' => ['v' => assistant::HIDDEN_VALUE]],
+                ['target' => 'module', 'id' => 8, 'condition_index' => 0, 'action' => 'update',
+                    'updates' => ['v' => 'guess', 'min' => 50]],
+            ],
+        ]);
+        [, $changes] = $parse->invoke($assistant, $response);
+
+        $this->assertCount(1, $changes);
+        $this->assertSame(8, $changes[0]['id']);
+        $this->assertSame(['min' => 50], $changes[0]['updates']);
+    }
 }

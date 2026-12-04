@@ -43,6 +43,7 @@ $string['ai_no_changes'] = 'The AI did not identify any changes to propose.';
 $string['ai_no_conditions'] = 'This course has no restrictions to manage.';
 $string['ai_parse_failed'] = 'The AI response could not be interpreted. Please try again.';
 $string['ai_preview_title'] = 'Proposed changes';
+$string['ai_privacy_notice'] = 'What you type here and the course restrictions (activity and section names, dates, groups, grades) are sent to the AI provider configured for your site. Profile field values are not sent. Do not include personal data of students.';
 $string['ai_request_failed'] = 'The AI request failed. Please try again.';
 $string['ai_send'] = 'Send';
 $string['ai_usage'] = 'Restriction assistant - {$a}';

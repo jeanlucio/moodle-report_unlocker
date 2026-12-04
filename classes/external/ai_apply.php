@@ -108,6 +108,11 @@ class ai_apply extends external_api {
                     if (!preg_match('/^[a-z_]{1,20}$/i', $field)) {
                         continue;
                     }
+                    // The AI never sees a profile condition's value (assistant::HIDDEN_VALUE), so
+                    // a value arriving here is not the teacher's and must not overwrite the stored one.
+                    if ($field === 'v') {
+                        continue;
+                    }
                     if (is_null($value)) {
                         $updates[$index][$field] = null;
                     } else if (is_float($value) || (is_string($value) && strpos($value, '.') !== false)) {

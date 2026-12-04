@@ -475,6 +475,7 @@ if ($aiavailable) {
         'str_title'        => get_string('ai_modal_title', 'report_unlocker'),
         'str_close'        => get_string('close', 'report_unlocker'),
         'str_placeholder'  => get_string('ai_input_placeholder', 'report_unlocker'),
+        'str_privacynotice' => get_string('ai_privacy_notice', 'report_unlocker'),
         'str_send'         => get_string('ai_send', 'report_unlocker'),
         'str_preview_title' => get_string('ai_preview_title', 'report_unlocker'),
         'str_activity'     => get_string('ai_col_activity', 'report_unlocker'),

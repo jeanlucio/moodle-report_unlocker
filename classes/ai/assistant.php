@@ -35,6 +35,9 @@ use report_unlocker\local\conditions;
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class assistant {
+    /** @var string Placeholder sent to the AI instead of a profile condition's comparison value. */
+    public const HIDDEN_VALUE = '[hidden]';
+
     /** @var int The course ID. */
     private int $courseid;
 
@@ -199,7 +202,10 @@ class assistant {
             case 'profile':
                 $compact['field']    = isset($data['sf']) ? 'sf:' . $data['sf'] : 'cf:' . ($data['cf'] ?? '');
                 $compact['operator'] = $data['op'] ?? '';
-                $compact['value']    = $data['v'] ?? '';
+                // The value often identifies one student (an e-mail, an ID number), so it never
+                // leaves the site. The AI does not need it, and parse_response() drops any
+                // attempt to change it, so the stored value is always kept.
+                $compact['value']    = self::HIDDEN_VALUE;
                 break;
 
             case 'playerhud':
@@ -263,6 +269,7 @@ class assistant {
             '- For group conditions: field "id" is the group id.',
             '- For grouping conditions: field "id" is the grouping id.',
             '- For completion conditions: field "cm" is the course module id, field "e" is the status integer.',
+            '- For profile conditions: the comparison "value" is hidden for privacy and cannot be changed here.',
             '- Do NOT propose changes to "nested" type conditions — they cannot be edited here.',
             '- If the teacher request is ambiguous, propose nothing and explain in "summary".',
             '- Reply ONLY with a valid JSON object. No markdown, no code fences, no extra text.',
@@ -328,6 +335,9 @@ class assistant {
             ];
             if ($action === 'update') {
                 $updates = (array) $raw['updates'];
+                // The profile value was sent hidden, so a new value from the AI would only
+                // be the placeholder or a guess.
+                unset($updates['v']);
                 // Convert the AI's human date into a Unix timestamp server-side, so the
                 // model never has to compute an epoch. An unparseable date drops the change.
                 if (isset($updates['datetime'])) {
@@ -337,6 +347,9 @@ class assistant {
                         continue;
                     }
                     $updates['t'] = $timestamp;
+                }
+                if (empty($updates)) {
+                    continue;
                 }
                 $change['updates'] = $updates;
             }

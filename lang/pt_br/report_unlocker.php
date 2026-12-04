@@ -43,6 +43,7 @@ $string['ai_no_changes'] = 'A IA não identificou nenhuma mudança a propor.';
 $string['ai_no_conditions'] = 'Este curso não possui restrições para gerenciar.';
 $string['ai_parse_failed'] = 'A resposta da IA não pôde ser interpretada. Tente novamente.';
 $string['ai_preview_title'] = 'Mudanças propostas';
+$string['ai_privacy_notice'] = 'O que você digitar aqui e as restrições do curso (nomes de atividades e seções, datas, grupos, notas) são enviados ao provedor de IA configurado no seu site. Os valores de campos de perfil não são enviados. Não inclua dados pessoais de estudantes.';
 $string['ai_request_failed'] = 'A requisição à IA falhou. Tente novamente.';
 $string['ai_send'] = 'Enviar';
 $string['ai_usage'] = 'Assistente de restrições - {$a}';
