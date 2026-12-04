@@ -1,4 +1,4 @@
-# 🔐 Segurança e Conformidade
+# 🔐 Segurança e Privacidade
 
 * **Controle de acesso baseado em capacidades:** Apenas usuários com a capacidade
   `report/unlocker:view` podem acessar o relatório.
@@ -7,13 +7,26 @@
 * **Validação no servidor:** As mudanças de restrição são validadas com base no contexto do
   curso.
 * **Auditoria amigável:** Sem exclusões em massa sem confirmação explícita do usuário.
-* **Conformidade com privacidade:** Este plugin não armazena dados pessoais de usuários.
-  Implementa a Privacy API do Moodle (`null_provider`) e está em total conformidade com a
-  LGPD/GDPR.
+* **Privacidade:** Este plugin não armazena dados pessoais de usuários por conta própria.
+  Implementa a Privacy API do Moodle (`null_provider`). A conformidade com a LGPD/GDPR cabe à
+  instituição que opera o site; o papel do plugin é descrever com exatidão o que faz com os
+  dados.
 
 ### 🤖 Assistente IA
 
 O assistente IA opcional só é ativado quando o `core_ai` do próprio Moodle (4.5+) ou o plugin
 [AI Hub](https://moodle.org/plugins/local_aihub) está configurado com uma chave de provedor.
-Ele envia apenas o pedido de edição em linguagem natural do professor — nunca dados de
-estudantes — gera uma prévia e não aplica nada sem confirmação explícita.
+Antes do primeiro pedido, o professor precisa aceitar a política de uso de IA do site (o
+diálogo do próprio Moodle), e o servidor recusa pedidos de quem não aceitou.
+
+O que é enviado ao provedor de IA: o pedido do professor e as restrições do curso — nomes de
+atividades e seções, e a configuração de cada restrição (datas, IDs de grupo e agrupamento,
+limites de nota, requisitos de conclusão, configurações do PlayerHUD). O valor de uma
+restrição por campo de perfil (por exemplo, um e-mail ou número de identificação em "Número de
+identificação é 2024123") nunca é enviado: a IA vê um marcador, não consegue mudar esse valor, e
+o valor guardado é sempre mantido. O painel do assistente avisa o professor do que é enviado.
+Ele gera uma prévia e não aplica nada sem confirmação explícita.
+
+O plugin não chama o provedor de IA diretamente: o pedido passa pelo `core_ai` ou pela Central
+de IA (AI Hub), cujas declarações na Privacy API cobrem o destino externo e o registro dos
+pedidos.

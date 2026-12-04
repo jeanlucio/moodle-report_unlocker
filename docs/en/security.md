@@ -1,16 +1,28 @@
-# 🔐 Security & Compliance
+# 🔐 Security & Privacy
 
 * **Capability-based access control:** Only users with `report/unlocker:view` can access the
   report.
 * **Session key verification:** All modifications (edit, delete) require a valid session key.
 * **Server-side validation:** Restriction changes are validated against the course context.
 * **Audit-friendly:** No bulk deletions without explicit user confirmation.
-* **Privacy compliant:** This plugin stores no personal user data. It implements Moodle's
-  Privacy API (`null_provider`) and is fully GDPR/LGPD-compliant.
+* **Privacy:** This plugin stores no personal user data of its own. It implements Moodle's
+  Privacy API (`null_provider`). Compliance with GDPR/LGPD rests with the institution that runs
+  the site; the plugin's part is to describe accurately what it does with data.
 
 ### 🤖 AI Assistant
 
 The optional AI assistant only activates once either Moodle's own `core_ai` (4.5+) or the
-[AI Hub](https://moodle.org/plugins/local_aihub) plugin is configured with a provider key. It
-sends only the teacher's plain-language edit request — never any student data — generates a
-preview, and applies nothing without explicit confirmation.
+[AI Hub](https://moodle.org/plugins/local_aihub) plugin is configured with a provider key.
+Before the first request, the teacher must accept the site's AI usage policy (Moodle's own
+policy dialogue), and the server refuses requests from anyone who has not.
+
+What is sent to the AI provider: the teacher's request and the course's restrictions — activity
+and section names, and each restriction's settings (dates, group and grouping IDs, grade
+thresholds, completion requirements, PlayerHUD settings). The value of a user-profile
+restriction (for example an e-mail address or ID number in "ID number is 2024123") is never
+sent: the AI sees a placeholder, cannot change that value, and the stored value is always
+kept. The assistant panel tells the teacher what is sent. It generates a preview and applies
+nothing without explicit confirmation.
+
+The plugin does not call the AI provider itself: the request goes through `core_ai` or the AI
+Hub, whose own Privacy API declarations cover the external destination and the request log.

@@ -1,17 +1,19 @@
 # 🧪 Automated Tests
 
-Unlocker ships with **82 PHPUnit test cases** and a **25-scenario Behat suite**, run on every
+Unlocker ships with **89 PHPUnit test cases** and a **25-scenario Behat suite**, run on every
 CI push across the full matrix (Moodle 4.5 → 5.x, PostgreSQL & MariaDB).
 
 ### PHPUnit — Unit & Integration Tests
 
 | Test file | Cases | What is covered |
 |-----------|------:|----------------|
-| `ai/assistant_test.php` | 1 | The assistant class can be constructed against a real course's condition set without error — a smoke test; the AI request/response cycle itself is exercised through the Behat suite and manual verification, not unit-mocked here |
+| `ai/assistant_test.php` | 3 | The assistant class can be constructed against a real course's condition set without error; a user-profile restriction's value never reaches the prompt sent to the AI (only a placeholder does); and a new profile value proposed by the AI is dropped from the parsed changes. The AI request/response cycle itself is exercised through the Behat suite and manual verification, not unit-mocked here |
+| `external/ai_apply_test.php` | 1 | The web service that applies AI changes never overwrites a stored profile value, even when a value is sent to it |
+| `local/ai_policy_test.php` | 4 | The AI usage policy check: a user who has not accepted the policy is refused and let through once they have; a request with no user behind it is let through; one user's answer does not count for another; and the AI service refuses to send anything for a user who has not accepted |
 | `local/condition_writer_test.php` | 43 | The pure parse-and-rewrite logic behind every inline edit and bulk removal: malformed/empty/`c`-key-missing JSON is left untouched; field updates (date, group, grade min/max, profile operator/value), `null`-value field unsetting, single/middle/all condition removal with index reindexing, and combined update+removal in one pass; the four-operator `opchange` (`&`/`|`/`!&`/`!|`) including no-op and preserve-existing cases; per-condition `showc` flips and reindexing after removal; the global `showchange` flag and its interaction with per-condition `showc`; both AND→OR and OR→AND operator transitions correctly switching between the global-`show` and per-condition-`showc` visibility mechanisms; and the full `save_module_conditions()`/`save_section_conditions()` DB-persistence path — field/`op`/`showc`/global-`show` writes, cross-course isolation (an activity or section ID from another course is silently ignored), and batched independent updates across several activities in one call |
 | `local/conditions_test.php` | 35 | Reading and shaping restriction data for the report: empty/malformed/missing-`c`-key input returns no conditions (6 data-set variants); every supported condition type is parsed with its original array index preserved and all raw fields kept under `data`; nested AND/OR groups are returned as the distinct `nested` type instead of being expanded; per-condition `showc` is read with its `true` default when absent; the `groups`/`groupings`/profile-fields lookups return course-scoped id→name maps that never leak another course's groups; filter-panel section list generation with sequential section numbers; module- and section-level condition discovery (empty course, single restriction, multiple restrictions, and type deduplication for the filter dropdown); and completion-tracked activity discovery excluding modules with tracking disabled |
-| `privacy/provider_test.php` | 3 | GDPR/LGPD compliance: the class implements Moodle's `null_provider` interface, and `get_reason()` returns a non-empty language-string key that actually resolves through `get_string()` |
-| **Total** | **82** | |
+| `privacy/provider_test.php` | 3 | Privacy API: the class implements Moodle's `null_provider` interface, and `get_reason()` returns a non-empty language-string key that actually resolves through `get_string()` |
+| **Total** | **89** | |
 
 ```bash
 vendor/bin/phpunit --testsuite report_unlocker
