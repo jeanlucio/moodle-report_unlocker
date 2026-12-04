@@ -4,7 +4,9 @@
   report.
 * **Session key verification:** All modifications (edit, delete) require a valid session key.
 * **Server-side validation:** Restriction changes are validated against the course context.
-* **Audit-friendly:** No bulk deletions without explicit user confirmation.
+* **Audit-friendly:** No bulk deletions without explicit user confirmation. Every activity or
+  section whose restrictions change is recorded in the course logs (`course_module_updated`,
+  `course_section_updated`), with who changed it and when, as editing it in Moodle does.
 * **Privacy:** This plugin stores no personal user data of its own. It implements Moodle's
   Privacy API (`null_provider`). Compliance with GDPR/LGPD rests with the institution that runs
   the site; the plugin's part is to describe accurately what it does with data.

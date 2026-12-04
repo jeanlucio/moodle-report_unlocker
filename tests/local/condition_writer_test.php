@@ -587,6 +587,7 @@ final class condition_writer_test extends \advanced_testcase {
         $course = $this->getDataGenerator()->create_course();
         $mod    = $this->getDataGenerator()->create_module('assign', ['course' => $course->id]);
         $json   = json_encode([
+            'op' => '&',
             'c' => [
                 ['type' => 'group', 'id' => 1],
                 ['type' => 'date', 'd' => '>=', 't' => 5000],
@@ -906,5 +907,78 @@ final class condition_writer_test extends \advanced_testcase {
         $this->assertSame('|', $decoded['op']);
         $this->assertTrue($decoded['show']);
         $this->assertArrayNotHasKey('showc', $decoded);
+    }
+
+    /**
+     * Saving triggers course_module_updated for each module whose conditions changed, and none
+     * for a module whose conditions came out the same.
+     */
+    public function test_save_module_conditions_triggers_events_for_changed_modules(): void {
+        $this->resetAfterTest();
+        global $DB;
+
+        $course    = $this->getDataGenerator()->create_course();
+        $changed   = $this->getDataGenerator()->create_module('assign', ['course' => $course->id]);
+        $unchanged = $this->getDataGenerator()->create_module('assign', ['course' => $course->id]);
+        foreach ([$changed, $unchanged] as $mod) {
+            $DB->set_field(
+                'course_modules',
+                'availability',
+                $this->avail(['type' => 'date', 'd' => '>=', 't' => 1000000]),
+                ['id' => $mod->cmid]
+            );
+        }
+
+        $sink = $this->redirectEvents();
+        condition_writer::save_module($course->id, [
+            ['cmid' => $changed->cmid, 'updates' => [0 => ['t' => 2000000]], 'removals' => []],
+            ['cmid' => $unchanged->cmid, 'updates' => [0 => ['t' => 1000000]], 'removals' => []],
+        ]);
+        $events = array_values(array_filter(
+            $sink->get_events(),
+            fn($event) => $event instanceof \core\event\course_module_updated
+        ));
+        $sink->close();
+
+        $this->assertCount(1, $events);
+        $this->assertSame((int) $changed->cmid, (int) $events[0]->objectid);
+        $this->assertSame('assign', $events[0]->other['modulename']);
+        $this->assertSame(\context_module::instance($changed->cmid)->id, $events[0]->contextid);
+    }
+
+    /**
+     * Saving triggers course_section_updated for a section whose conditions changed, with its
+     * section number, and records when the section was modified.
+     */
+    public function test_save_section_conditions_triggers_event(): void {
+        $this->resetAfterTest();
+        global $DB;
+
+        $course  = $this->getDataGenerator()->create_course(['numsections' => 2]);
+        $section = $DB->get_record('course_sections', ['course' => $course->id, 'section' => 2]);
+        $DB->set_field(
+            'course_sections',
+            'availability',
+            $this->avail(['type' => 'date', 'd' => '>=', 't' => 1000000]),
+            ['id' => $section->id]
+        );
+        $DB->set_field('course_sections', 'timemodified', 1, ['id' => $section->id]);
+
+        $sink = $this->redirectEvents();
+        condition_writer::save_section($course->id, [[
+            'sectionid' => $section->id,
+            'updates'   => [],
+            'removals'  => [0],
+        ]]);
+        $events = array_values(array_filter(
+            $sink->get_events(),
+            fn($event) => $event instanceof \core\event\course_section_updated
+        ));
+        $sink->close();
+
+        $this->assertCount(1, $events);
+        $this->assertSame((int) $section->id, (int) $events[0]->objectid);
+        $this->assertSame(2, $events[0]->other['sectionnum']);
+        $this->assertGreaterThan(1, (int) $DB->get_field('course_sections', 'timemodified', ['id' => $section->id]));
     }
 }

@@ -6,7 +6,10 @@
   de sessão válida.
 * **Validação no servidor:** As mudanças de restrição são validadas com base no contexto do
   curso.
-* **Auditoria amigável:** Sem exclusões em massa sem confirmação explícita do usuário.
+* **Auditoria amigável:** Sem exclusões em massa sem confirmação explícita do usuário. Toda
+  atividade ou seção cujas restrições mudam fica registrada nos logs do curso
+  (`course_module_updated`, `course_section_updated`), com quem mudou e quando, como na edição
+  pelo próprio Moodle.
 * **Privacidade:** Este plugin não armazena dados pessoais de usuários por conta própria.
   Implementa a Privacy API do Moodle (`null_provider`). A conformidade com a LGPD/GDPR cabe à
   instituição que opera o site; o papel do plugin é descrever com exatidão o que faz com os

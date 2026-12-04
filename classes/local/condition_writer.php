@@ -126,7 +126,8 @@ class condition_writer {
      * Each cmid must appear only once: every entry is applied to the stored JSON, so a
      * second entry for the same cmid would overwrite the first.
      *
-     * Pre-loads all records in a single query. Cache is rebuilt only if anything changed.
+     * Pre-loads all records in a single query. Cache is rebuilt only if anything changed, and a
+     * course_module_updated event is triggered for each changed module, as editing it does.
      *
      * @param int $courseid Course ID used to validate ownership and rebuild cache.
      * @param array $moduleupdates Batch of module condition changes.
@@ -148,7 +149,7 @@ class condition_writer {
             $inparams
         );
 
-        $anythingchanged = false;
+        $changedcmids = [];
 
         foreach ($moduleupdates as $update) {
             $cmid = (int) $update['cmid'];
@@ -173,11 +174,17 @@ class condition_writer {
                 'id'           => $cmid,
                 'availability' => $newjson,
             ]);
-            $anythingchanged = true;
+            $changedcmids[] = $cmid;
         }
 
-        if ($anythingchanged) {
-            rebuild_course_cache($courseid, true);
+        if (empty($changedcmids)) {
+            return;
+        }
+        rebuild_course_cache($courseid, true);
+
+        $modinfo = get_fast_modinfo($courseid);
+        foreach ($changedcmids as $cmid) {
+            \core\event\course_module_updated::create_from_cm($modinfo->get_cm($cmid))->trigger();
         }
     }
 
@@ -192,7 +199,8 @@ class condition_writer {
      * Each sectionid must appear only once: every entry is applied to the stored JSON, so a
      * second entry for the same sectionid would overwrite the first.
      *
-     * Pre-loads all records in a single query. Cache is rebuilt only if anything changed.
+     * Pre-loads all records in a single query. Cache is rebuilt only if anything changed, and a
+     * course_section_updated event is triggered for each changed section, as editing it does.
      *
      * @param int $courseid Course ID used to validate ownership and rebuild cache.
      * @param array $sectionupdates Batch of section condition changes.
@@ -210,11 +218,11 @@ class condition_writer {
         $inparams['course'] = $courseid;
 
         $sections = $DB->get_records_sql(
-            "SELECT id, availability FROM {course_sections} WHERE course = :course AND id $insql",
+            "SELECT id, section, availability FROM {course_sections} WHERE course = :course AND id $insql",
             $inparams
         );
 
-        $anythingchanged = false;
+        $changedsections = [];
 
         foreach ($sectionupdates as $update) {
             $sectionid = (int) $update['sectionid'];
@@ -238,12 +246,24 @@ class condition_writer {
             $DB->update_record('course_sections', (object) [
                 'id'           => $sectionid,
                 'availability' => $newjson,
+                'timemodified' => time(),
             ]);
-            $anythingchanged = true;
+            $changedsections[] = $sections[$sectionid];
         }
 
-        if ($anythingchanged) {
-            rebuild_course_cache($courseid, true);
+        if (empty($changedsections)) {
+            return;
+        }
+        rebuild_course_cache($courseid, true);
+
+        $context = \context_course::instance($courseid);
+        foreach ($changedsections as $section) {
+            \core\event\course_section_updated::create([
+                'objectid' => (int) $section->id,
+                'courseid' => $courseid,
+                'context'  => $context,
+                'other'    => ['sectionnum' => (int) $section->section],
+            ])->trigger();
         }
     }
 }
