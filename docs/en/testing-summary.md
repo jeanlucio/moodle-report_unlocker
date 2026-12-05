@@ -1,6 +1,6 @@
 # 🧪 Automated Tests
 
-Unlocker ships with **193 PHPUnit test cases** and a **25-scenario Behat suite**, run on every
+Unlocker ships with **194 PHPUnit test cases** and a **25-scenario Behat suite**, run on every
 CI push across the full matrix (Moodle 4.5 → 5.x, PostgreSQL & MariaDB).
 
 ### PHPUnit — Unit & Integration Tests
@@ -9,13 +9,13 @@ CI push across the full matrix (Moodle 4.5 → 5.x, PostgreSQL & MariaDB).
 |-----------|------:|
 | `tests/ai/assistant_test.php` | 19 |
 | `tests/external/ai_apply_test.php` | 7 |
-| `tests/form/conditions_form_test.php` | 33 |
+| `tests/form/conditions_form_test.php` | 34 |
 | `tests/local/ai_policy_test.php` | 4 |
 | `tests/local/ai_updates_test.php` | 42 |
 | `tests/local/condition_writer_test.php` | 47 |
 | `tests/local/conditions_test.php` | 38 |
 | `tests/privacy/provider_test.php` | 3 |
-| **Total** | **193** |
+| **Total** | **194** |
 
 ```bash
 vendor/bin/phpunit --testsuite report_unlocker

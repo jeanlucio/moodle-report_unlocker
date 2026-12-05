@@ -6,6 +6,7 @@
   edição) vê as restrições como texto, só para leitura.
 * **Verificação de chave de sessão:** Todas as modificações (editar, excluir) exigem uma chave
   de sessão válida.
+* **Sem sobrescrever mudanças:** Se as restrições de uma atividade ou seção mudarem depois que a página do relatório foi aberta (outra aba, outro professor, o assistente de IA), salvar a página as deixa como estão e as cita, em vez de gravar por cima delas os valores antigos da página.
 * **Validação no servidor:** As mudanças de restrição são validadas com base no contexto do
   curso.
 * **Auditoria amigável:** Sem exclusões em massa sem confirmação explícita do usuário. Toda

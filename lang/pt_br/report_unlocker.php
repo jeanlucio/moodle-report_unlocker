@@ -52,6 +52,7 @@ $string['ai_usage'] = 'Assistente de restrições - {$a}';
 $string['allsections'] = 'Todas as seções';
 $string['alltypes'] = 'Todos os tipos';
 $string['anygroup'] = 'Qualquer grupo';
+$string['changedsinceopened'] = 'As suas outras alterações foram salvas, mas as restrições destas atividades ou seções mudaram depois que você abriu esta página, por isso ficaram como estavam: {$a}. Confira e salve de novo.';
 $string['clearfilters'] = 'Limpar filtros';
 $string['close'] = 'Fechar';
 $string['completionself'] = 'A própria atividade';

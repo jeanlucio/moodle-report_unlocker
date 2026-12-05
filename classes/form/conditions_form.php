@@ -123,6 +123,7 @@ class conditions_form extends moodleform {
                         ['class' => 'report-unlocker-entry-title']
                     )
                 );
+                $this->add_fingerprint('mod_' . $mc['id'], $mc['fingerprint']);
                 $this->render_op_row('mod_' . $mc['id'], $mc['op'] ?? '&', (bool) ($mc['show'] ?? true));
 
                 foreach ($mc['conditions'] as $cond) {
@@ -161,6 +162,7 @@ class conditions_form extends moodleform {
                         ['class' => 'report-unlocker-entry-title']
                     )
                 );
+                $this->add_fingerprint('sec_' . $sc['id'], $sc['fingerprint']);
                 $this->render_op_row('sec_' . $sc['id'], $sc['op'] ?? '&', (bool) ($sc['show'] ?? true));
 
                 foreach ($sc['conditions'] as $cond) {
@@ -263,6 +265,33 @@ class conditions_form extends moodleform {
         }
         $value = (float) str_replace(',', '.', $raw);
         return $value > 100 ? false : $value;
+    }
+
+    /**
+     * Adds the fingerprint of the restrictions an entry was built from (see conditions::entry_fingerprint()).
+     *
+     * @param string $prefix Element name prefix of the entry ("mod_<cmid>" or "sec_<sectionid>").
+     * @param string $fingerprint The fingerprint.
+     * @return void
+     */
+    private function add_fingerprint(string $prefix, string $fingerprint): void {
+        $name = 'fingerprint_' . $prefix;
+        $this->_form->addElement('hidden', $name);
+        $this->_form->setType($name, PARAM_ALPHANUM);
+        $this->set_default($name, $fingerprint);
+    }
+
+    /**
+     * Tells whether an entry's restrictions changed after the submitted page was built.
+     *
+     * @param \stdClass $data Submitted data, from get_data().
+     * @param array $entry The entry as it is now, from conditions::get_module_conditions() or
+     *                     conditions::get_section_conditions().
+     * @param string $prefix Element name prefix of the entry ("mod_<cmid>" or "sec_<sectionid>").
+     * @return bool
+     */
+    public static function changed_since_built(\stdClass $data, array $entry, string $prefix): bool {
+        return !hash_equals($entry['fingerprint'], (string) ($data->{'fingerprint_' . $prefix} ?? ''));
     }
 
     /**

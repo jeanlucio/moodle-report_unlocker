@@ -502,4 +502,51 @@ final class conditions_form_test extends \advanced_testcase {
         $expected = $refused ? ['grp_' . $prefix . '_profile_val' => get_string('error_setvalue', 'availability_profile')] : [];
         $this->assertSame($expected, $errors);
     }
+
+    /**
+     * A save tells which entries changed after the page was built: their submitted values and
+     * indices belong to restrictions that no longer exist. An entry the page did not show (no
+     * fingerprint submitted) takes the current fingerprint and is not reported.
+     */
+    public function test_changes_since_the_page_was_built_are_detected(): void {
+        global $DB;
+        $date = ['op' => '&', 'c' => [['type' => 'date', 'd' => '>=', 't' => 1000000]], 'showc' => [true]];
+        $DB->set_field('course_modules', 'availability', json_encode($date), ['id' => $this->cmids[1]]);
+        rebuild_course_cache($this->course->id, true);
+
+        $html = $this->build_form()->render();
+        $fingerprints = [];
+        foreach ([1, 2] as $position) {
+            $name = 'fingerprint_mod_' . $this->cmids[$position];
+            $this->assertSame(1, preg_match('/name="' . $name . '" type="hidden" value="([0-9a-f]+)"/', $html, $m));
+            $fingerprints[$name] = $m[1];
+        }
+
+        // Another tab moves the third activity's opening date.
+        $DB->set_field('course_modules', 'availability', json_encode([
+            'op' => '&',
+            'c' => [
+                ['type' => 'completion', 'cm' => $this->cmids[0], 'e' => 1],
+                ['type' => 'date', 'd' => '>=', 't' => make_timestamp(2031, 3, 25, 10, 30)],
+            ],
+            'showc' => [true, true],
+        ]), ['id' => $this->cmids[2]]);
+        rebuild_course_cache($this->course->id, true);
+
+        $entries = [];
+        foreach (conditions::get_module_conditions($this->course->id) as $entry) {
+            $entries[$entry['id']] = $entry;
+        }
+        foreach ([$fingerprints, []] as $submitted) {
+            conditions_form::mock_submit(['id' => $this->course->id] + $submitted);
+            $data = $this->build_form()->get_data();
+            $this->assertNotNull($data);
+            $changed = [];
+            foreach ([1, 2] as $position) {
+                $cmid = $this->cmids[$position];
+                $changed[$position] = conditions_form::changed_since_built($data, $entries[$cmid], 'mod_' . $cmid);
+            }
+            $this->assertSame([1 => false, 2 => !empty($submitted)], $changed);
+        }
+    }
 }

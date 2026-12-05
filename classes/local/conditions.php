@@ -331,7 +331,8 @@ class conditions {
      * Returns all course modules that have at least one access condition.
      *
      * @param int $courseid The course ID.
-     * @return array List of module data, each with keys: type, id, name, modname, sectionnum, conditions, types.
+     * @return array List of module data, each with keys: type, id, name, modname, sectionnum, op, show, conditions,
+     *               types, fingerprint (see entry_fingerprint()).
      */
     public static function get_module_conditions(int $courseid): array {
         $modinfo = get_fast_modinfo($courseid);
@@ -353,10 +354,25 @@ class conditions {
                 'show'       => $availdata['show'] ?? true,
                 'conditions' => $conditions,
                 'types'      => array_values(array_unique(array_column($conditions, 'type'))),
+                'fingerprint' => self::entry_fingerprint($cm->availability),
             ];
         }
 
         return $results;
+    }
+
+    /**
+     * Returns a fingerprint of the stored restrictions of an activity or section.
+     *
+     * The report form keeps the fingerprint the page was built from, so a save can tell that the
+     * restrictions changed since (another tab, another teacher, the AI assistant): its values and
+     * condition indices would then no longer match them.
+     *
+     * @param string|null $availability The stored availability JSON.
+     * @return string
+     */
+    public static function entry_fingerprint(?string $availability): string {
+        return sha1((string) $availability);
     }
 
     /**
@@ -366,7 +382,8 @@ class conditions {
      * module, which core keeps in step, and the module's entry edits both.
      *
      * @param int $courseid The course ID.
-     * @return array List of section data, each with keys: type, id, name, sectionnum, conditions, types.
+     * @return array List of section data, each with keys: type, id, name, sectionnum, op, show, conditions, types,
+     *               fingerprint (see entry_fingerprint()).
      */
     public static function get_section_conditions(int $courseid): array {
         global $DB;
@@ -401,6 +418,7 @@ class conditions {
                 'show'       => $availdata['show'] ?? true,
                 'conditions' => $conditions,
                 'types'      => array_values(array_unique(array_column($conditions, 'type'))),
+                'fingerprint' => self::entry_fingerprint($section->availability),
             ];
         }
 

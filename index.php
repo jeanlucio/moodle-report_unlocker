@@ -85,8 +85,23 @@ $mform = new conditions_form(null, [
 if ($fromform = $mform->get_data()) {
     require_capability('report/unlocker:editconditions', $context);
 
+    // An entry whose restrictions changed since the page was built is left as it is: its submitted
+    // values and condition indices belong to restrictions that no longer exist, and saving them
+    // would undo the other change or apply to another condition.
+    $stalenames = [];
+    $isstale = function (array $entry, string $prefix) use ($fromform, $context, &$stalenames): bool {
+        if (!conditions_form::changed_since_built($fromform, $entry, $prefix)) {
+            return false;
+        }
+        $stalenames[] = format_string($entry['name'], true, ['context' => $context]);
+        return true;
+    };
+
     $moduleupdates = [];
     foreach ($moduleentries as $mc) {
+        if ($isstale($mc, 'mod_' . $mc['id'])) {
+            continue;
+        }
         $updates      = [];
         $removals     = [];
         $showcupdates = [];
@@ -261,6 +276,9 @@ if ($fromform = $mform->get_data()) {
 
     $sectionupdates = [];
     foreach ($sectionentries as $sc) {
+        if ($isstale($sc, 'sec_' . $sc['id'])) {
+            continue;
+        }
         $updates      = [];
         $removals     = [];
         $showcupdates = [];
@@ -436,6 +454,14 @@ if ($fromform = $mform->get_data()) {
     condition_writer::save_module($id, $moduleupdates);
     condition_writer::save_section($id, $sectionupdates);
 
+    if (!empty($stalenames)) {
+        redirect(
+            $PAGE->url,
+            get_string('changedsinceopened', 'report_unlocker', implode(', ', $stalenames)),
+            null,
+            \core\output\notification::NOTIFY_WARNING
+        );
+    }
     redirect(
         $PAGE->url,
         get_string('savedsuccessfully', 'report_unlocker'),

@@ -4,6 +4,7 @@
   report. Changing restrictions also requires `report/unlocker:editconditions`; a user without it
   (by default, a non-editing teacher) sees the restrictions as read-only text.
 * **Session key verification:** All modifications (edit, delete) require a valid session key.
+* **No lost updates:** If the restrictions of an activity or section change after the report page was opened (another tab, another teacher, the AI assistant), saving the page leaves them as they are and names them, instead of writing the page's old values over them.
 * **Server-side validation:** Restriction changes are validated against the course context.
 * **Audit-friendly:** No bulk deletions without explicit user confirmation. Every activity or
   section whose restrictions change is recorded in the course logs (`course_module_updated`,
