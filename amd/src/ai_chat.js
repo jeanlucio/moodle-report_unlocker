@@ -34,6 +34,9 @@ let pendingChanges = [];
 /** @type {boolean} Whether a message is being sent, so a second Enter does not send it again. */
 let sending = false;
 
+/** @type {Object|null} The Bootstrap modal, created on the first opening and reused after. */
+let bootstrapModal = null;
+
 /**
  * Initialises the AI chat assistant button and modal.
  *
@@ -70,8 +73,11 @@ const openModal = () => {
 
     resetModal();
 
+    // One instance for the page: each new instance adds window and key listeners that are never
+    // removed. getOrCreateInstance() does not exist in the Bootstrap 4 of Moodle 4.5.
     require(['theme_boost/bootstrap/modal'], BootstrapModal => {
-        new BootstrapModal(modal).show();
+        bootstrapModal ??= new BootstrapModal(modal);
+        bootstrapModal.show();
     });
 };
 
@@ -190,7 +196,7 @@ const renderPreview = async(summary, preview) => {
         tr.innerHTML = `
             <td>${escapeHtml(row.entry_name)}</td>
             <td>${escapeHtml(row.section_name)}</td>
-            <td>${escapeHtml(row.cond_type)}</td>
+            <td>${escapeHtml(row.cond_label)}</td>
             <td>${escapeHtml(row.cond_summary)}</td>
             <td class="fw-bold">${escapeHtml(row.new_summary)}</td>
             <td class="${actionClass} fw-bold">${escapeHtml(actionLabel)}</td>

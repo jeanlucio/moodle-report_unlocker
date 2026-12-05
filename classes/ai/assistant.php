@@ -500,7 +500,7 @@ class assistant {
                 'entry_name'      => text::plain_string($entry['name'], $coursecontext),
                 'section_num'     => $sectionnum,
                 'section_name'    => $sectionname,
-                'cond_type'       => $condentry['type'],
+                'cond_label'      => conditions::type_label((string) $condentry['type']),
                 'cond_summary'    => $this->describe_condition($condentry, $validator),
                 'new_summary'     => $change['action'] === 'update'
                     ? $this->describe_updates($condentry, $updates, $validator)

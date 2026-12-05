@@ -166,7 +166,7 @@ final class assistant_test extends \advanced_testcase {
 
     /**
      * The preview shows the labels and values the report form shows, not the stored keys and
-     * codes ("e=0", "op=doesnotcontain"), and a profile condition by its field's label.
+     * codes ("completion", "e=0", "op=doesnotcontain"), and a profile condition by its field's label.
      */
     public function test_preview_uses_form_labels(): void {
         global $CFG, $DB;
@@ -201,6 +201,8 @@ final class assistant_test extends \advanced_testcase {
         ]);
 
         $str = fn(string $key, string $component = 'report_unlocker'): string => get_string($key, $component);
+        $this->assertSame($str('conditiontype_completion'), $rows[0]['cond_label']);
+        $this->assertSame($str('conditiontype_profile'), $rows[1]['cond_label']);
         $this->assertSame($str('completionstate') . ': ' . $str('completionstate_incomplete'), $rows[0]['new_summary']);
         $this->assertSame($str('conditiontype_profile') . ': ' . $str('department', 'moodle'), $rows[1]['cond_summary']);
         $this->assertSame($str('op_doesnotcontain'), $rows[1]['new_summary']);

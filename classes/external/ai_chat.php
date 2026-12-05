@@ -87,7 +87,7 @@ class ai_chat extends external_api {
             return [
                 'entry_name'   => $row['entry_name'],
                 'section_name' => $row['section_name'],
-                'cond_type'    => $row['cond_type'],
+                'cond_label'   => $row['cond_label'],
                 'cond_summary' => $row['cond_summary'],
                 'new_summary'  => $row['new_summary'],
                 'action'       => $row['action'],
@@ -113,7 +113,7 @@ class ai_chat extends external_api {
                 new external_single_structure([
                     'entry_name'   => new external_value(PARAM_TEXT, 'Activity or section name'),
                     'section_name' => new external_value(PARAM_TEXT, 'Section name'),
-                    'cond_type'    => new external_value(PARAM_ALPHANUMEXT, 'Condition type'),
+                    'cond_label'   => new external_value(PARAM_TEXT, 'Condition type label'),
                     'cond_summary' => new external_value(PARAM_TEXT, 'Condition description'),
                     'new_summary'  => new external_value(PARAM_TEXT, 'Proposed new value (empty for deletions)'),
                     'action'       => new external_value(PARAM_ALPHA, 'Action: delete or update'),
