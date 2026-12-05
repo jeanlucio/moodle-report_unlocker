@@ -173,6 +173,9 @@ class condition_writer {
                 continue;
             }
 
+            // Core has no API that changes only a module's restrictions: update_moduleinfo() needs the
+            // whole module form. Core writes this column directly too (info_module::set_in_database()),
+            // and the cache rebuild and event below are what editing the module does next.
             $DB->update_record('course_modules', (object) [
                 'id'           => $cmid,
                 'availability' => $newjson,
