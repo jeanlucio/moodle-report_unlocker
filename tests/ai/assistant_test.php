@@ -211,7 +211,8 @@ final class assistant_test extends \advanced_testcase {
 
     /**
      * The preview shows activity and section names as plain text, since the page escapes them,
-     * and each change carries the fingerprint of the condition it was built from.
+     * and each change carries the fingerprint of the condition it was built from. The preview
+     * template escapes the names once.
      */
     public function test_preview_names_are_plain_text_and_changes_carry_fingerprints(): void {
         $this->resetAfterTest();
@@ -237,6 +238,18 @@ final class assistant_test extends \advanced_testcase {
         $this->assertSame('Theory & practice', $rows[0]['section_name']);
         $cond = conditions::get_module_conditions($course->id)[0]['conditions'][0];
         $this->assertSame(conditions::fingerprint($cond), $rows[0]['fingerprint']);
+
+        // The page renders the rows with this template, adding isdelete from the action (ai_chat.js).
+        global $OUTPUT;
+        $context = ['rows' => array_map(fn(array $row): array => $row + ['isdelete' => $row['action'] === 'delete'], $rows)];
+        $html = $OUTPUT->render_from_template('report_unlocker/ai_preview_rows', $context);
+        $this->assertStringContainsString('<td>Quiz &amp; review</td>', $html);
+        $this->assertStringContainsString('<td>Theory &amp; practice</td>', $html);
+        $this->assertStringNotContainsString('&amp;amp;', $html);
+        $this->assertMatchesRegularExpression(
+            '/<td class="ru-ai-strong text-danger">\s*' . preg_quote(get_string('ai_action_delete', 'report_unlocker')) . '/',
+            $html
+        );
     }
 
     /**

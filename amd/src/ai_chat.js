@@ -22,7 +22,8 @@
  */
 
 import ajax from 'core/ajax';
-import {getString, getStrings} from 'core/str';
+import {getString} from 'core/str';
+import Templates from 'core/templates';
 import {ensure as ensureAiPolicy} from 'report_unlocker/ai_policy';
 
 /** @type {int} Course ID injected from PHP. */
@@ -129,7 +130,7 @@ const sendMessage = async() => {
         }
 
         pendingChanges = JSON.parse(data.changesjson);
-        renderPreview(data.summary, data.preview);
+        await renderPreview(data.summary, data.preview);
 
     } catch (err) {
         showError(err.message || await getString('ai_request_failed', 'report_unlocker'));
@@ -180,29 +181,11 @@ const renderPreview = async(summary, preview) => {
     const body = modal.querySelector('#ru-ai-preview-body');
     const summaryEl = modal.querySelector('#ru-ai-summary');
 
-    const [strDelete, strUpdate] = await getStrings([
-        {key: 'ai_action_delete', component: 'report_unlocker'},
-        {key: 'ai_action_update', component: 'report_unlocker'},
-    ]);
-
     summaryEl.textContent = summary;
-    body.innerHTML = '';
 
-    preview.forEach(row => {
-        const tr = document.createElement('tr');
-        const actionLabel = row.action === 'delete' ? strDelete : strUpdate;
-        const actionClass = row.action === 'delete' ? 'text-danger' : 'text-warning';
-
-        tr.innerHTML = `
-            <td>${escapeHtml(row.entry_name)}</td>
-            <td>${escapeHtml(row.section_name)}</td>
-            <td>${escapeHtml(row.cond_label)}</td>
-            <td>${escapeHtml(row.cond_summary)}</td>
-            <td class="fw-bold">${escapeHtml(row.new_summary)}</td>
-            <td class="${actionClass} fw-bold">${escapeHtml(actionLabel)}</td>
-        `;
-        body.appendChild(tr);
-    });
+    const rows = preview.map(row => ({...row, isdelete: row.action === 'delete'}));
+    const {html, js} = await Templates.renderForPromise('report_unlocker/ai_preview_rows', {rows});
+    Templates.replaceNodeContents(body, html, js);
 
     section.classList.remove('d-none');
     modal.querySelector('#ru-ai-confirm-btn').disabled = false;
@@ -258,16 +241,4 @@ const hidePreview = () => {
     modal.querySelector('#ru-ai-summary').textContent = '';
     modal.querySelector('#ru-ai-confirm-btn').disabled = true;
     pendingChanges = [];
-};
-
-/**
- * Escapes HTML special characters.
- *
- * @param {string} str
- * @returns {string}
- */
-const escapeHtml = str => {
-    const div = document.createElement('div');
-    div.appendChild(document.createTextNode(String(str)));
-    return div.innerHTML;
 };

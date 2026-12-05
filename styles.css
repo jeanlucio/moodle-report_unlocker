@@ -58,3 +58,19 @@
     padding: 0.5rem;
     text-shadow: none;
 }
+
+.path-report-unlocker .visually-hidden {
+    border: 0;
+    clip: rect(0, 0, 0, 0);
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    padding: 0;
+    position: absolute;
+    white-space: nowrap;
+    width: 1px;
+}
+
+#report-unlocker-ai-modal .ru-ai-strong {
+    font-weight: 700;
+}
