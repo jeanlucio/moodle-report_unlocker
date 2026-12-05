@@ -477,13 +477,14 @@ final class conditions_test extends \advanced_testcase {
     }
 
     /**
-     * A nameless section falls back to a generated display name.
+     * A nameless section shows the course format's default name, as the course page does: the
+     * dates of the week in a weekly course.
      */
-    public function test_get_section_conditions_uses_section_number_as_name_fallback(): void {
+    public function test_get_section_conditions_uses_the_format_default_name(): void {
         $this->resetAfterTest();
         global $DB;
 
-        $course  = $this->getDataGenerator()->create_course(['numsections' => 1]);
+        $course  = $this->getDataGenerator()->create_course(['numsections' => 1, 'format' => 'weeks']);
         $section = $DB->get_record('course_sections', ['course' => $course->id, 'section' => 1]);
 
         // Ensure name is null/empty so the fallback is triggered.
@@ -495,10 +496,14 @@ final class conditions_test extends \advanced_testcase {
             ['id' => $section->id]
         );
 
+        rebuild_course_cache($course->id, true);
+
         $result = conditions::get_section_conditions($course->id);
 
+        $expected = course_get_format($course)->get_default_section_name(get_fast_modinfo($course)->get_section_info(1));
         $this->assertCount(1, $result);
-        $this->assertNotEmpty($result[0]['name']);
+        $this->assertSame($expected, $result[0]['name']);
+        $this->assertNotSame(get_string('section', 'report_unlocker', 1), $expected);
     }
 
     /**
@@ -671,5 +676,48 @@ final class conditions_test extends \advanced_testcase {
 
         $this->assertSame([(int) $module->cmid], array_column(conditions::get_module_conditions($course->id), 'id'));
         $this->assertSame([1], array_column(conditions::get_section_conditions($course->id), 'sectionnum'));
+    }
+
+    /**
+     * A restriction type is labelled by the report's own string, and a type nobody provides,
+     * or a stored value that is not a plugin name, as unknown with its stored name.
+     */
+    public function test_type_label(): void {
+        $this->assertSame(get_string('conditiontype_date', 'report_unlocker'), conditions::type_label('date'));
+        foreach (['nosuchtype', 'Not a type!'] as $type) {
+            $this->assertSame(get_string('conditiontype_unknownname', 'report_unlocker', $type), conditions::type_label($type));
+        }
+    }
+
+    /**
+     * A third-party restriction type is labelled by its availability plugin's name, not by its
+     * internal name. Needs an installed availability plugin the report has no label for.
+     */
+    public function test_type_label_uses_the_availability_plugin_name(): void {
+        $strings = get_string_manager();
+        foreach (array_keys(\core_component::get_plugin_list('availability')) as $type) {
+            if (!$strings->string_exists('conditiontype_' . $type, 'report_unlocker')) {
+                $this->assertSame(get_string('title', 'availability_' . $type), conditions::type_label($type));
+                return;
+            }
+        }
+        $this->markTestSkipped('Every installed availability plugin has a label of the report.');
+    }
+
+    /**
+     * A grade item whose activity is not found is named after the module type's name.
+     */
+    public function test_grade_item_without_activity_uses_the_module_name(): void {
+        $this->resetAfterTest();
+        $course = $this->getDataGenerator()->create_course();
+        $item = $this->getDataGenerator()->create_grade_item([
+            'courseid' => $course->id, 'itemtype' => 'mod', 'itemmodule' => 'assign', 'iteminstance' => 99999,
+            'itemname' => '', 'itemnumber' => 0,
+        ]);
+
+        $this->assertSame(
+            get_string('modulename', 'mod_assign') . ' #99999',
+            conditions::get_grade_items($course->id)[$item->id]
+        );
     }
 }

@@ -191,7 +191,11 @@ class conditions {
                                 break;
                             }
                         }
-                        $name = $name ?? (ucfirst((string) $item->itemmodule) . ' #' . $item->iteminstance);
+                        $component = 'mod_' . $item->itemmodule;
+                        $modulename = get_string_manager()->string_exists('modulename', $component)
+                            ? get_string('modulename', $component)
+                            : (string) $item->itemmodule;
+                        $name = $name ?? ($modulename . ' #' . $item->iteminstance);
                     }
                     break;
 
@@ -362,6 +366,31 @@ class conditions {
     }
 
     /**
+     * Returns the label of a restriction type.
+     *
+     * The report's own label for the types it edits, otherwise the name of the availability plugin
+     * that provides the type, so a third-party restriction is not shown by its internal name.
+     *
+     * @param string $type The type stored in the availability JSON.
+     * @return string Plain text.
+     */
+    public static function type_label(string $type): string {
+        $strings = get_string_manager();
+        if ($strings->string_exists('conditiontype_' . $type, 'report_unlocker')) {
+            return get_string('conditiontype_' . $type, 'report_unlocker');
+        }
+        // The type comes from stored JSON: only a valid plugin name can name a component.
+        if (clean_param($type, PARAM_PLUGIN) === $type) {
+            foreach (['title', 'pluginname'] as $key) {
+                if ($strings->string_exists($key, 'availability_' . $type)) {
+                    return get_string($key, 'availability_' . $type);
+                }
+            }
+        }
+        return get_string('conditiontype_unknownname', 'report_unlocker', $type);
+    }
+
+    /**
      * Returns a fingerprint of the stored restrictions of an activity or section.
      *
      * The report form keeps the fingerprint the page was built from, so a save can tell that the
@@ -406,9 +435,16 @@ class conditions {
             if ($sectioninfo?->get_component_instance() instanceof \core_courseformat\sectiondelegatemodule) {
                 continue;
             }
-            $availdata   = json_decode($section->availability ?? '', true);
-            $sectionname = $section->name
-                ?: get_string('section', 'report_unlocker', $section->section);
+            $availdata = json_decode($section->availability ?? '', true);
+            // A section without a name shows the format's default name (the dates of a weekly
+            // section), as the course page does; it is plain text, like a stored name.
+            if ((string) $section->name !== '') {
+                $sectionname = $section->name;
+            } else if ($sectioninfo !== null) {
+                $sectionname = course_get_format($courseid)->get_default_section_name($sectioninfo);
+            } else {
+                $sectionname = get_string('section', 'report_unlocker', $section->section);
+            }
             $results[] = [
                 'type'       => 'section',
                 'id'         => (int) $section->id,

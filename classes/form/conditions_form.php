@@ -27,6 +27,7 @@ namespace report_unlocker\form;
 use core_text;
 use html_writer;
 use moodleform;
+use report_unlocker\local\conditions;
 use report_unlocker\local\text;
 
 /**
@@ -559,11 +560,7 @@ class conditions_form extends moodleform {
                 break;
 
             default:
-                $strmanager = get_string_manager();
-                $typekey    = 'conditiontype_' . $type;
-                $typelabel  = $strmanager->string_exists($typekey, 'report_unlocker')
-                    ? get_string($typekey, 'report_unlocker')
-                    : get_string('conditiontype_unknown', 'report_unlocker') . ' (' . s($type) . ')';
+                $typelabel  = s(conditions::type_label($type));
                 $staticelem = $mform->createElement(
                     'static',
                     'readonly_' . $prefix . '_' . $index,

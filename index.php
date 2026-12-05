@@ -473,12 +473,7 @@ if ($fromform = $mform->get_data()) {
 $presenttypes = [];
 foreach (array_merge($moduleentries, $sectionentries) as $entry) {
     foreach ($entry['types'] as $type) {
-        if (!isset($presenttypes[$type])) {
-            $strkey = 'conditiontype_' . $type;
-            $presenttypes[$type] = get_string_manager()->string_exists($strkey, 'report_unlocker')
-                ? get_string($strkey, 'report_unlocker')
-                : ucfirst($type);
-        }
+        $presenttypes[$type] ??= conditions::type_label($type);
     }
 }
 asort($presenttypes);

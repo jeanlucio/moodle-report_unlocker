@@ -578,7 +578,7 @@ class assistant {
                 return get_string('conditiontype_nested', 'report_unlocker');
 
             default:
-                return $cond['type'];
+                return conditions::type_label((string) $cond['type']);
         }
     }
 
