@@ -160,8 +160,51 @@ final class assistant_test extends \advanced_testcase {
 
         $group = get_string('conditiontype_group', 'report_unlocker');
         $this->assertSame($group . ': Class A & B (#' . $first->id . ')', $rows[0]['cond_summary']);
-        $this->assertSame('id=Class C (#' . $second->id . ')', $rows[0]['new_summary']);
+        $this->assertSame($group . ': Class C (#' . $second->id . ')', $rows[0]['new_summary']);
         $this->assertStringStartsWith(get_string('dateafter', 'report_unlocker') . ':', $rows[1]['cond_summary']);
+    }
+
+    /**
+     * The preview shows the labels and values the report form shows, not the stored keys and
+     * codes ("e=0", "op=doesnotcontain"), and a profile condition by its field's label.
+     */
+    public function test_preview_uses_form_labels(): void {
+        global $CFG, $DB;
+        $this->resetAfterTest();
+        $CFG->enablecompletion = 1;
+
+        $course = $this->getDataGenerator()->create_course(['enablecompletion' => 1]);
+        $other  = $this->getDataGenerator()->create_module('assign', ['course' => $course->id, 'completion' => 1]);
+        $mod    = $this->getDataGenerator()->create_module('page', ['course' => $course->id]);
+        $gradeitemid = (int) $DB->get_field('grade_items', 'id', ['itemmodule' => 'assign', 'iteminstance' => $other->id]);
+        $DB->set_field('course_modules', 'availability', json_encode([
+            'op' => '&',
+            'c' => [
+                ['type' => 'completion', 'cm' => (int) $other->cmid, 'e' => 1],
+                ['type' => 'profile', 'sf' => 'department', 'op' => 'contains', 'v' => 'Sales'],
+                ['type' => 'grade', 'id' => $gradeitemid, 'min' => 50],
+            ],
+            'showc' => [true, true, true],
+        ]), ['id' => $mod->cmid]);
+        rebuild_course_cache($course->id, true);
+
+        $assistant = new assistant($course->id);
+        $buildpreview = new \ReflectionMethod($assistant, 'build_preview');
+        $change = fn(int $index, array $updates): array => [
+            'target' => 'module', 'id' => (int) $mod->cmid, 'condition_index' => $index, 'action' => 'update',
+            'updates' => $updates,
+        ];
+        $rows = $buildpreview->invoke($assistant, [
+            $change(0, ['e' => 0]),
+            $change(1, ['op' => 'doesnotcontain']),
+            $change(2, ['min' => null]),
+        ]);
+
+        $str = fn(string $key, string $component = 'report_unlocker'): string => get_string($key, $component);
+        $this->assertSame($str('completionstate') . ': ' . $str('completionstate_incomplete'), $rows[0]['new_summary']);
+        $this->assertSame($str('conditiontype_profile') . ': ' . $str('department', 'moodle'), $rows[1]['cond_summary']);
+        $this->assertSame($str('op_doesnotcontain'), $rows[1]['new_summary']);
+        $this->assertSame($str('grademin') . ': ' . $str('none', 'moodle'), $rows[2]['new_summary']);
     }
 
     /**

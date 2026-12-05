@@ -39,6 +39,7 @@ $string['ai_confirm'] = 'Apply changes';
 $string['ai_empty_message'] = 'Please enter a message before sending.';
 $string['ai_input_placeholder'] = 'Describe the changes you want to make to the restrictions...';
 $string['ai_invalid_changes'] = 'Invalid change data received.';
+$string['ai_labelvalue'] = '{$a->label}: {$a->value}';
 $string['ai_modal_title'] = 'AI Restriction Assistant';
 $string['ai_no_changes'] = 'The AI did not identify any changes to propose.';
 $string['ai_no_conditions'] = 'This course has no restrictions to manage.';

@@ -191,13 +191,15 @@ class conditions_form extends moodleform {
     }
 
     /**
-     * Checks the grade ranges the way the core grade condition form does, and that no activity
-     * depends on its own completion.
+     * Checks the grade ranges and the profile values the way the core restriction forms do, and
+     * that no activity depends on its own completion.
      *
      * Each bound is empty or a percentage from 0 to 100, and the minimum must be lower than the
      * maximum. A bound that cannot be read would otherwise be saved as 0, and a backward range
      * blocks the activity for everyone. An activity that requires its own completion can never be
-     * opened by a student who has not completed it already.
+     * opened by a student who has not completed it already. A profile operator that compares a
+     * value needs one: with an empty value, "contains" lets every student in and "does not contain"
+     * keeps every student out.
      *
      * @param array $data Submitted data.
      * @param array $files Submitted files.
@@ -207,6 +209,15 @@ class conditions_form extends moodleform {
         $errors = parent::validation($data, $files);
 
         foreach ($data as $name => $value) {
+            if (preg_match('/^((?:mod|sec)_[0-9]+_[0-9]+)_profile_op$/', (string) $name, $matches)) {
+                $condprefix = $matches[1];
+                $isremoved  = !empty($data[$condprefix . '_remove']);
+                $hasvalue   = trim((string) ($data[$condprefix . '_profile_val'] ?? '')) !== '';
+                if (!$isremoved && !$hasvalue && !in_array($value, ['isempty', 'isnotempty'], true)) {
+                    $errors['grp_' . $condprefix . '_profile_val'] = get_string('error_setvalue', 'availability_profile');
+                }
+                continue;
+            }
             if (preg_match('/^mod_([0-9]+)_[0-9]+_completion$/', (string) $name, $matches)) {
                 $isremoved = !empty($data[substr($name, 0, -strlen('_completion')) . '_remove']);
                 if (!$isremoved && (int) $value === (int) $matches[1]) {

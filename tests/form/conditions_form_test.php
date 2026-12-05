@@ -454,4 +454,52 @@ final class conditions_form_test extends \advanced_testcase {
         $removed = $submitted + ['mod_' . $this->cmids[2] . '_0_remove' => 1];
         $this->assertSame([], $form->validation($removed, []));
     }
+
+    /**
+     * Data provider for test_profile_value_validation.
+     *
+     * @return array
+     */
+    public static function profile_value_provider(): array {
+        return [
+            'contains, empty'           => ['mod', 'contains', '', 0, true],
+            'contains, only spaces'     => ['mod', 'contains', '   ', 0, true],
+            'ends with, empty'          => ['mod', 'endswith', '', 0, true],
+            'section, equal to, empty'  => ['sec', 'isequalto', '', 0, true],
+            'contains, value'           => ['mod', 'contains', 'Sales', 0, false],
+            'is empty, no value'        => ['mod', 'isempty', null, 0, false],
+            'is not empty, no value'    => ['mod', 'isnotempty', null, 0, false],
+            'contains, empty, removed'  => ['mod', 'contains', '', 1, false],
+        ];
+    }
+
+    /**
+     * A profile operator that compares a value needs one, as in the core profile condition form:
+     * with an empty value, "contains" lets every student in.
+     *
+     * @dataProvider profile_value_provider
+     * @param string $kind Entry kind, "mod" or "sec".
+     * @param string $op Submitted operator.
+     * @param string|null $value Submitted value, or null when the browser does not send it (the
+     *                           field is disabled while the operator compares no value).
+     * @param int $removed Whether the condition's remove box is ticked.
+     * @param bool $refused Whether the form must refuse the value.
+     */
+    public function test_profile_value_validation(string $kind, string $op, ?string $value, int $removed, bool $refused): void {
+        $prefix = $kind . '_' . $this->cmids[1] . '_0';
+        $data = [
+            'id' => $this->course->id,
+            $prefix . '_profile_field' => 'sf:department',
+            $prefix . '_profile_op' => $op,
+            $prefix . '_remove' => $removed,
+        ];
+        if ($value !== null) {
+            $data[$prefix . '_profile_val'] = $value;
+        }
+
+        $errors = $this->build_form()->validation($data, []);
+
+        $expected = $refused ? ['grp_' . $prefix . '_profile_val' => get_string('error_setvalue', 'availability_profile')] : [];
+        $this->assertSame($expected, $errors);
+    }
 }

@@ -49,6 +49,28 @@ class assistant {
     /** @var array Section entries from conditions::get_section_conditions(). */
     private array $sections;
 
+    /** @var array|null Profile field labels keyed by "sf:shortname" or "cf:shortname", loaded on first use. */
+    private ?array $profilelabels = null;
+
+    /** @var array Completion state values mapped to their label string. */
+    private const COMPLETION_STATES = [
+        0 => 'completionstate_incomplete',
+        1 => 'completionstate_complete',
+        2 => 'completionstate_complete_pass',
+        3 => 'completionstate_complete_fail',
+    ];
+
+    /** @var array PlayerHUD item comparisons mapped to their label string. */
+    private const ITEM_OPS = ['>=' => 'itemop_gte', '>' => 'itemop_gt', '<' => 'itemop_lt', '=' => 'itemop_eq'];
+
+    /** @var array PlayerHUD subtypes mapped to their label string. */
+    private const PLAYERHUD_SUBTYPES = [
+        'level'        => 'playerhudlevel',
+        'item'         => 'playerhuditem',
+        'class'        => 'playerhudclass',
+        'gamification' => 'playerhudgamification',
+    ];
+
     /**
      * Initialises the assistant for the given course.
      *
@@ -505,16 +527,17 @@ class assistant {
                 return $this->describe_date((string) ($data['d'] ?? '>='), (int) ($data['t'] ?? 0));
 
             case 'group':
-                return get_string('conditiontype_group', 'report_unlocker') . ': '
-                    . $this->describe_id($validator, 'group', 'id', (int) ($data['id'] ?? 0));
-
             case 'grouping':
-                return get_string('conditiontype_grouping', 'report_unlocker') . ': '
-                    . $this->describe_id($validator, 'grouping', 'id', (int) ($data['id'] ?? 0));
+                return self::label_value(
+                    get_string('conditiontype_' . $cond['type'], 'report_unlocker'),
+                    $this->describe_id($validator, $cond['type'], 'id', (int) ($data['id'] ?? 0))
+                );
 
             case 'grade':
-                $desc = get_string('conditiontype_grade', 'report_unlocker') . ': '
-                    . $this->describe_id($validator, 'grade', 'id', (int) ($data['id'] ?? 0));
+                $desc = self::label_value(
+                    get_string('conditiontype_grade', 'report_unlocker'),
+                    $this->describe_id($validator, 'grade', 'id', (int) ($data['id'] ?? 0))
+                );
                 if (isset($data['min'])) {
                     $desc .= ' ≥' . $data['min'] . '%';
                 }
@@ -524,21 +547,32 @@ class assistant {
                 return $desc;
 
             case 'completion':
-                return get_string('conditiontype_completion', 'report_unlocker') . ': '
-                    . $this->describe_id($validator, 'completion', 'cm', (int) ($data['cm'] ?? 0));
+                return self::label_value(
+                    get_string('conditiontype_completion', 'report_unlocker'),
+                    $this->describe_id($validator, 'completion', 'cm', (int) ($data['cm'] ?? 0))
+                );
 
             case 'profile':
-                $field = isset($data['sf']) ? $data['sf'] : ($data['cf'] ?? '?');
-                return get_string('conditiontype_profile', 'report_unlocker') . ': ' . $field;
+                $key = isset($data['sf']) ? 'sf:' . $data['sf'] : 'cf:' . ($data['cf'] ?? '');
+                return self::label_value(
+                    get_string('conditiontype_profile', 'report_unlocker'),
+                    $this->get_profile_labels()[$key] ?? substr($key, 3)
+                );
 
             case 'playerhud':
-                $desc = get_string('conditiontype_playerhud', 'report_unlocker') . ' (' . ($data['subtype'] ?? '?') . ')';
-                if (isset($data['itemid'])) {
-                    $desc .= ': ' . $this->describe_id($validator, 'playerhud', 'itemid', (int) $data['itemid']);
-                } else if (isset($data['classid'])) {
-                    $desc .= ': ' . $this->describe_id($validator, 'playerhud', 'classid', (int) $data['classid']);
+                $subtype = (string) ($data['subtype'] ?? '');
+                $label   = isset(self::PLAYERHUD_SUBTYPES[$subtype])
+                    ? get_string(self::PLAYERHUD_SUBTYPES[$subtype], 'report_unlocker')
+                    : get_string('conditiontype_playerhud', 'report_unlocker');
+                foreach (['itemid', 'classid'] as $field) {
+                    if (isset($data[$field])) {
+                        return self::label_value($label, $this->describe_id($validator, 'playerhud', $field, (int) $data[$field]));
+                    }
                 }
-                return $desc;
+                if (isset($data['levelval'])) {
+                    return self::label_value($label, (string) (int) $data['levelval']);
+                }
+                return $label;
 
             case 'nested':
                 return get_string('conditiontype_nested', 'report_unlocker');
@@ -551,9 +585,9 @@ class assistant {
     /**
      * Returns a short human-readable description of the proposed new value for an update.
      *
-     * Date conditions render the resulting direction and date/time; other fields are listed as
-     * "field=value" pairs, with the name of the item an id refers to, so the teacher can verify
-     * the change before applying.
+     * Date conditions render the resulting direction and date/time; other fields are listed with
+     * the labels the report form uses and the name of the item an id refers to, so the teacher can
+     * verify the change before applying.
      *
      * @param array $cond The current condition entry.
      * @param array $updates The proposed updates (already normalised, dates as "t").
@@ -574,14 +608,83 @@ class assistant {
 
         $bits = [];
         foreach ($updates as $field => $value) {
-            if (is_null($value)) {
-                $value = '∅';
-            } else if (is_int($value) && $validator->get_name($cond['type'], $field, $value) !== null) {
-                $value = $this->describe_id($validator, $cond['type'], $field, $value);
-            }
-            $bits[] = $field . '=' . $value;
+            $bits[] = $this->describe_field($cond['type'], (string) $field, $value, $validator);
         }
         return implode(', ', $bits);
+    }
+
+    /**
+     * Describes one proposed field value with the label the report form shows for it.
+     *
+     * @param string $type Condition type.
+     * @param string $field Field name.
+     * @param mixed $value The proposed value; null removes the field.
+     * @param ai_updates $validator Validator for the course, which knows the names of its items.
+     * @return string
+     */
+    private function describe_field(string $type, string $field, $value, ai_updates $validator): string {
+        // Operators read on their own ("Does not contain", "At least (≥)").
+        if ($type === 'profile' && $field === 'op') {
+            return get_string('op_' . $value, 'report_unlocker');
+        }
+        if ($type === 'playerhud' && $field === 'itemop' && isset(self::ITEM_OPS[$value])) {
+            return get_string(self::ITEM_OPS[$value], 'report_unlocker');
+        }
+
+        $labels = [
+            'group'      => ['id' => ['conditiontype_group', 'report_unlocker']],
+            'grouping'   => ['id' => ['conditiontype_grouping', 'report_unlocker']],
+            'grade'      => [
+                'id'  => ['conditiontype_grade', 'report_unlocker'],
+                'min' => ['grademin', 'report_unlocker'],
+                'max' => ['grademax', 'report_unlocker'],
+            ],
+            'completion' => [
+                'cm' => ['label_cm', 'availability_completion'],
+                'e'  => ['completionstate', 'report_unlocker'],
+            ],
+            'playerhud'  => [
+                'levelval' => ['playerhudlevel', 'report_unlocker'],
+                'itemid'   => ['playerhuditem', 'report_unlocker'],
+                'itemqty'  => ['playerhuditemqty', 'report_unlocker'],
+                'classid'  => ['playerhudclass', 'report_unlocker'],
+            ],
+        ];
+        $label = isset($labels[$type][$field]) ? get_string(...$labels[$type][$field]) : $field;
+
+        if ($value === null) {
+            $text = get_string('none');
+        } else if ($type === 'completion' && $field === 'e' && isset(self::COMPLETION_STATES[$value])) {
+            $text = get_string(self::COMPLETION_STATES[$value], 'report_unlocker');
+        } else if (is_int($value) && $validator->get_name($type, $field, $value) !== null) {
+            $text = $this->describe_id($validator, $type, $field, $value);
+        } else {
+            $text = (string) $value;
+        }
+        return self::label_value($label, $text);
+    }
+
+    /**
+     * Joins a label and its value for the preview.
+     *
+     * @param string $label The label.
+     * @param string $value The value.
+     * @return string
+     */
+    private static function label_value(string $label, string $value): string {
+        return get_string('ai_labelvalue', 'report_unlocker', (object) ['label' => $label, 'value' => $value]);
+    }
+
+    /**
+     * Returns the labels of the profile fields, as the report form shows them.
+     *
+     * @return array Map of "sf:shortname" or "cf:shortname" => label.
+     */
+    private function get_profile_labels(): array {
+        if ($this->profilelabels === null) {
+            $this->profilelabels = array_merge(...array_values(conditions::get_profile_fields()));
+        }
+        return $this->profilelabels;
     }
 
     /**
@@ -595,7 +698,7 @@ class assistant {
         $label = $direction === '<'
             ? get_string('datebefore', 'report_unlocker')
             : get_string('dateafter', 'report_unlocker');
-        return $label . ': ' . userdate($time, get_string('strftimedatetimeshort', 'langconfig'));
+        return self::label_value($label, userdate($time, get_string('strftimedatetimeshort', 'langconfig')));
     }
 
     /**
