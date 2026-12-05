@@ -1,7 +1,9 @@
 # 🔐 Segurança e Privacidade
 
 * **Controle de acesso baseado em capacidades:** Apenas usuários com a capacidade
-  `report/unlocker:view` podem acessar o relatório.
+  `report/unlocker:view` podem acessar o relatório. Alterar restrições exige também
+  `report/unlocker:editconditions`; quem não tem essa permissão (por padrão, o professor sem
+  edição) vê as restrições como texto, só para leitura.
 * **Verificação de chave de sessão:** Todas as modificações (editar, excluir) exigem uma chave
   de sessão válida.
 * **Validação no servidor:** As mudanças de restrição são validadas com base no contexto do

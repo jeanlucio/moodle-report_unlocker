@@ -74,9 +74,10 @@ final class conditions_form_test extends \advanced_testcase {
     /**
      * Builds the form the way index.php does.
      *
+     * @param bool $canedit Whether the user may change the restrictions.
      * @return conditions_form
      */
-    private function build_form(): conditions_form {
+    private function build_form(bool $canedit = true): conditions_form {
         $id = (int) $this->course->id;
         return new conditions_form(null, [
             'courseid'      => $id,
@@ -88,6 +89,7 @@ final class conditions_form_test extends \advanced_testcase {
             'completioncms' => conditions::get_cms_with_completion($id),
             'profilefields' => conditions::get_profile_fields(),
             'playerhuddata' => conditions::get_playerhud_data($id),
+            'canedit'       => $canedit,
         ]);
     }
 
@@ -380,5 +382,76 @@ final class conditions_form_test extends \advanced_testcase {
 
         $this->assertStringContainsString('data-name="época &amp; ética"', $html);
         $this->assertStringContainsString('>Época &amp; Ética</h5>', $html);
+    }
+
+    /**
+     * A user who can only view the report gets the restrictions as text and disabled checkboxes,
+     * without a save button or the lists that only editing uses: saving would be refused.
+     */
+    public function test_view_only_form_has_no_fields(): void {
+        $prefix = 'mod_' . $this->cmids[2] . '_0_completion';
+
+        $editable = $this->build_form()->render();
+        $this->assertStringContainsString('name="' . $prefix . '"', $editable);
+        $this->assertStringContainsString('id="id_submitbutton"', $editable);
+
+        $viewonly = $this->build_form(false)->render();
+        $this->assertStringNotContainsString('<select', $viewonly);
+        $this->assertStringNotContainsString('<input type="text"', $viewonly);
+        $this->assertSame(
+            substr_count($viewonly, 'type="checkbox"'),
+            preg_match_all('/type="checkbox"[^>]*\sdisabled\s/', $viewonly)
+        );
+        $this->assertStringNotContainsString('id="id_submitbutton"', $viewonly);
+        $this->assertStringNotContainsString(conditions_form::LISTS_ELEMENT_ID, $viewonly);
+        $this->assertSame(1, preg_match('/id="fgroup_id_grp_' . $prefix . '".*?<\/fieldset>/s', $viewonly, $row));
+        $this->assertStringContainsString('First', $row[0]);
+        $this->assertDoesNotMatchRegularExpression('/(>|&nbsp;)\s*0\s*</', $row[0]);
+        $this->assertStringNotContainsString(get_string('removecondition', 'report_unlocker'), $viewonly);
+    }
+
+    /**
+     * A completion select does not offer the activity it belongs to, and tells
+     * report_unlocker/option_lists to leave it out of the full list as well.
+     */
+    public function test_activity_is_not_offered_as_its_own_condition(): void {
+        $name = 'mod_' . $this->cmids[2] . '_0_completion';
+        conditions_form::mock_submit(['id' => $this->course->id]);
+
+        $html = $this->build_form()->render();
+
+        $this->assertSame([$this->cmids[0], $this->cmids[1]], array_keys($this->get_options($html, $name)));
+        $this->assertSame(1, preg_match('/<select[^>]*name="' . $name . '"[^>]*>/', $html, $m));
+        $this->assertStringContainsString('data-unlocker-exclude="' . $this->cmids[2] . '"', $m[0]);
+    }
+
+    /**
+     * A stored condition on the activity's own completion keeps its option, so the teacher sees
+     * it, and the form refuses to save it unless the condition is removed.
+     */
+    public function test_own_completion_is_refused(): void {
+        global $DB;
+        $DB->set_field('course_modules', 'availability', json_encode([
+            'op' => '&',
+            'c' => [['type' => 'completion', 'cm' => $this->cmids[2], 'e' => 1]],
+            'showc' => [true],
+        ]), ['id' => $this->cmids[2]]);
+        rebuild_course_cache($this->course->id, true);
+        $name = 'mod_' . $this->cmids[2] . '_0_completion';
+
+        $options = $this->get_options($this->build_form()->render(), $name);
+        $this->assertSame([get_string('completionself', 'report_unlocker'), true], $options[$this->cmids[2]]);
+
+        $submitted = ['id' => $this->course->id, $name => $this->cmids[2], $name . '_e' => 1];
+        conditions_form::mock_submit($submitted);
+        $form = $this->build_form();
+        $this->assertNull($form->get_data());
+        $this->assertSame(
+            ['grp_' . $name => get_string('error_completionself', 'report_unlocker')],
+            $form->validation($submitted, [])
+        );
+
+        $removed = $submitted + ['mod_' . $this->cmids[2] . '_0_remove' => 1];
+        $this->assertSame([], $form->validation($removed, []));
     }
 }

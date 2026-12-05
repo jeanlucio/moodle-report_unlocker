@@ -44,10 +44,14 @@ $PAGE->set_title(get_string('pluginname', 'report_unlocker'));
 $PAGE->set_heading($course->fullname);
 $PAGE->set_pagelayout('report');
 $PAGE->requires->js_call_amd('report_unlocker/filters', 'init');
-$PAGE->requires->js_call_amd('report_unlocker/option_lists', 'init');
-$PAGE->requires->js_call_amd('report_unlocker/toggles', 'init');
 
-$aiavailable = has_capability('report/unlocker:editconditions', $context) && ai_service::has_ai($context);
+$canedit = has_capability('report/unlocker:editconditions', $context);
+if ($canedit) {
+    $PAGE->requires->js_call_amd('report_unlocker/option_lists', 'init');
+    $PAGE->requires->js_call_amd('report_unlocker/toggles', 'init');
+}
+
+$aiavailable = $canedit && ai_service::has_ai($context);
 if ($aiavailable) {
     // The assistant asks for the site's AI usage policy before its first request.
     $PAGE->requires->js_call_amd('report_unlocker/ai_policy', 'init', [
@@ -75,6 +79,7 @@ $mform = new conditions_form(null, [
     'completioncms' => $completioncms,
     'profilefields' => $profilefields,
     'playerhuddata' => $playerhuddata,
+    'canedit'       => $canedit,
 ]);
 
 if ($fromform = $mform->get_data()) {
@@ -471,6 +476,7 @@ $filterdata = [
     'str_search'                    => get_string('search', 'report_unlocker'),
     'str_searchplaceholder'         => get_string('searchplaceholder', 'report_unlocker'),
     'aiavailable'                   => $aiavailable,
+    'canedit'                       => $canedit,
     'str_ai_assistant'              => $aiavailable ? get_string('ai_assistant', 'report_unlocker') : '',
 ];
 
@@ -499,6 +505,9 @@ if ($aiavailable) {
 if (empty($moduleentries) && empty($sectionentries)) {
     echo $OUTPUT->notification(get_string('nodateconditions', 'report_unlocker'), 'info');
 } else {
+    if (!$canedit) {
+        echo $OUTPUT->notification(get_string('viewonly', 'report_unlocker'), 'info');
+    }
     echo $OUTPUT->render_from_template('report_unlocker/filter_form', $filterdata);
     $mform->display();
 }

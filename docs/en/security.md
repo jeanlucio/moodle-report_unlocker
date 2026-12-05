@@ -1,7 +1,8 @@
 # 🔐 Security & Privacy
 
 * **Capability-based access control:** Only users with `report/unlocker:view` can access the
-  report.
+  report. Changing restrictions also requires `report/unlocker:editconditions`; a user without it
+  (by default, a non-editing teacher) sees the restrictions as read-only text.
 * **Session key verification:** All modifications (edit, delete) require a valid session key.
 * **Server-side validation:** Restriction changes are validated against the course context.
 * **Audit-friendly:** No bulk deletions without explicit user confirmation. Every activity or

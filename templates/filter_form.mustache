@@ -40,6 +40,7 @@
         "str_search": "Search",
         "str_searchplaceholder": "Search by activity name...",
         "aiavailable": true,
+        "canedit": true,
         "str_ai_assistant": "AI Assistant"
     }
 }}
@@ -88,6 +89,7 @@
                 <i class="fa fa-robot me-1" aria-hidden="true"></i>{{str_ai_assistant}}
             </button>
             {{/aiavailable}}
+            {{#canedit}}
             <button type="button"
                     id="unlocker-remove-all"
                     class="btn btn-outline-danger btn-sm"
@@ -95,6 +97,7 @@
                     data-confirm="{{str_removeallvisibleconfirm}}">
                 {{str_removeallvisible}}
             </button>
+            {{/canedit}}
         </div>
     </div>
     <div id="unlocker-no-results" class="alert alert-info mt-3" hidden>

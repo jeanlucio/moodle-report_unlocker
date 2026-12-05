@@ -31,7 +31,8 @@ const SELECTOR = 'select[data-unlocker-list]';
  * Replaces the options of a select with its full list, keeping the selected value.
  *
  * A selected value missing from the list (an activity that no longer tracks completion) keeps
- * its own option at the end, as the server does when it builds the full list.
+ * its own option at the end, as the server does when it builds the full list. A completion select
+ * leaves out the activity it belongs to (data-unlocker-exclude).
  *
  * @param {HTMLSelectElement} select The select to fill.
  * @param {Object} lists Lists of [id, name] pairs, keyed by the select's data-unlocker-list.
@@ -47,8 +48,13 @@ const fill = (select, lists) => {
         return;
     }
 
+    // The activity a completion select belongs to is not a condition of itself; if it is the stored
+    // value, its own option is kept below like any other value missing from the list.
+    const exclude = select.dataset.unlockerExclude;
     const current = select.value;
-    const options = entries.map(([id, name]) => new Option(name, String(id), false, String(id) === current));
+    const options = entries
+        .filter(([id]) => String(id) !== exclude)
+        .map(([id, name]) => new Option(name, String(id), false, String(id) === current));
     if (!options.some(option => option.selected) && select.selectedOptions.length > 0) {
         options.push(select.selectedOptions[0]);
     }

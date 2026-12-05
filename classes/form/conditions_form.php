@@ -80,6 +80,7 @@ class conditions_form extends moodleform {
         $completioncms  = $this->_customdata['completioncms'];
         $profilefields  = $this->_customdata['profilefields'];
         $playerhuddata  = $this->_customdata['playerhuddata'];
+        $canedit        = (bool) ($this->_customdata['canedit'] ?? true);
 
         $groupoptions    = [0 => get_string('anygroup', 'report_unlocker')] + $groups;
         $groupingoptions = $groupings;
@@ -89,7 +90,7 @@ class conditions_form extends moodleform {
         $this->fulllists   = optional_param('_qf__' . $this->_formname, 0, PARAM_INT) === 1;
         $this->dateoptions = ['optional' => false] + self::get_year_range(array_merge($moduleentries, $sectionentries));
 
-        if (!$this->fulllists) {
+        if (!$this->fulllists && $canedit) {
             $mform->addElement('html', html_writer::tag(
                 'script',
                 json_encode([
@@ -180,15 +181,23 @@ class conditions_form extends moodleform {
         }
 
         $mform->setDefaults($this->defaults);
+
+        // A user who can only view the report sees the restrictions as text: saving would be refused.
+        if (!$canedit) {
+            $mform->hardFreezeAllVisibleExcept([]);
+            return;
+        }
         $this->add_action_buttons(false, get_string('saveall', 'report_unlocker'));
     }
 
     /**
-     * Checks the grade ranges the way the core grade condition form does.
+     * Checks the grade ranges the way the core grade condition form does, and that no activity
+     * depends on its own completion.
      *
      * Each bound is empty or a percentage from 0 to 100, and the minimum must be lower than the
      * maximum. A bound that cannot be read would otherwise be saved as 0, and a backward range
-     * blocks the activity for everyone.
+     * blocks the activity for everyone. An activity that requires its own completion can never be
+     * opened by a student who has not completed it already.
      *
      * @param array $data Submitted data.
      * @param array $files Submitted files.
@@ -198,6 +207,13 @@ class conditions_form extends moodleform {
         $errors = parent::validation($data, $files);
 
         foreach ($data as $name => $value) {
+            if (preg_match('/^mod_([0-9]+)_[0-9]+_completion$/', (string) $name, $matches)) {
+                $isremoved = !empty($data[substr($name, 0, -strlen('_completion')) . '_remove']);
+                if (!$isremoved && (int) $value === (int) $matches[1]) {
+                    $errors['grp_' . $name] = get_string('error_completionself', 'report_unlocker');
+                }
+                continue;
+            }
             if (!str_ends_with((string) $name, '_grade_min')) {
                 continue;
             }
@@ -383,12 +399,10 @@ class conditions_form extends moodleform {
         $data       = $cond['data'];
         $removename = $prefix . '_' . $index . '_remove';
 
-        $removeelem = $mform->createElement(
-            'advcheckbox',
-            $removename,
-            '',
-            get_string('removecondition', 'report_unlocker')
-        );
+        // A user who can only view the report has nothing to remove.
+        $removeelem = empty($this->_customdata['canedit'] ?? true)
+            ? $mform->createElement('static', 'lbl_' . $removename, '', '')
+            : $mform->createElement('advcheckbox', $removename, '', get_string('removecondition', 'report_unlocker'));
 
         $showcname = $prefix . '_' . $index . '_showc';
         $showcelem = $mform->createElement(
@@ -648,25 +662,33 @@ class conditions_form extends moodleform {
             3 => get_string('completionstate_complete_fail', 'report_unlocker'),
         ];
 
-        // The "previous activity" option and a referenced activity that no longer tracks completion
-        // are kept as their own option.
+        // An activity is not offered as a condition of itself, as in the core restriction form;
+        // report_unlocker/option_lists leaves it out of the full list too.
+        $owncmid = str_starts_with($prefix, 'mod_') ? (int) substr($prefix, 4) : 0;
+        unset($completioncms[$owncmid]);
+
+        // The "previous activity" option, a referenced activity that no longer tracks completion and
+        // a stored reference to the activity itself are kept as their own option.
         $currentcm = (int) ($data['cm'] ?? 0);
-        $cmopts    = $this->select_options(
+        if ($currentcm === \availability_completion\condition::OPTION_PREVIOUS) {
+            $orphanlabel = get_string('option_previous', 'availability_completion');
+        } else if ($owncmid !== 0 && $currentcm === $owncmid) {
+            $orphanlabel = get_string('completionself', 'report_unlocker');
+        } else {
+            $orphanlabel = get_string('activitynotfound', 'report_unlocker', $currentcm);
+        }
+        $cmopts = $this->select_options(
             $completioncms,
             $currentcm,
             get_string('nocompletionactivities', 'report_unlocker'),
-            $currentcm === \availability_completion\condition::OPTION_PREVIOUS
-                ? get_string('option_previous', 'availability_completion')
-                : get_string('activitynotfound', 'report_unlocker', $currentcm)
+            $orphanlabel
         );
 
-        $cmselect    = $mform->createElement(
-            'select',
-            $fnamecm,
-            '',
-            self::html_labels($cmopts),
-            ['data-unlocker-list' => 'completion']
-        );
+        $cmattributes = ['data-unlocker-list' => 'completion'];
+        if ($owncmid !== 0) {
+            $cmattributes['data-unlocker-exclude'] = (string) $owncmid;
+        }
+        $cmselect    = $mform->createElement('select', $fnamecm, '', self::html_labels($cmopts), $cmattributes);
         $statelabel  = $mform->createElement(
             'static',
             'lbl_cst_' . $prefix . '_' . $index,
