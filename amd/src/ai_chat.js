@@ -91,7 +91,7 @@ const resetModal = () => {
     modal.querySelector('#ru-ai-error').classList.add('d-none');
     modal.querySelector('#ru-ai-error').textContent = '';
     modal.querySelector('#ru-ai-preview-section').classList.add('d-none');
-    modal.querySelector('#ru-ai-preview-body').innerHTML = '';
+    modal.querySelector('#ru-ai-preview-table').innerHTML = '';
     modal.querySelector('#ru-ai-summary').textContent = '';
     modal.querySelector('#ru-ai-confirm-btn').disabled = true;
     pendingChanges = [];
@@ -178,14 +178,14 @@ const applyChanges = async() => {
 const renderPreview = async(summary, preview) => {
     const modal = document.getElementById('report-unlocker-ai-modal');
     const section = modal.querySelector('#ru-ai-preview-section');
-    const body = modal.querySelector('#ru-ai-preview-body');
+    const table = modal.querySelector('#ru-ai-preview-table');
     const summaryEl = modal.querySelector('#ru-ai-summary');
 
     summaryEl.textContent = summary;
 
     const rows = preview.map(row => ({...row, isdelete: row.action === 'delete'}));
-    const {html, js} = await Templates.renderForPromise('report_unlocker/ai_preview_rows', {rows});
-    Templates.replaceNodeContents(body, html, js);
+    const {html, js} = await Templates.renderForPromise('report_unlocker/ai_preview_table', {rows});
+    Templates.replaceNodeContents(table, html, js);
 
     section.classList.remove('d-none');
     modal.querySelector('#ru-ai-confirm-btn').disabled = false;
@@ -237,7 +237,7 @@ const hideError = () => {
 const hidePreview = () => {
     const modal = document.getElementById('report-unlocker-ai-modal');
     modal.querySelector('#ru-ai-preview-section').classList.add('d-none');
-    modal.querySelector('#ru-ai-preview-body').innerHTML = '';
+    modal.querySelector('#ru-ai-preview-table').innerHTML = '';
     modal.querySelector('#ru-ai-summary').textContent = '';
     modal.querySelector('#ru-ai-confirm-btn').disabled = true;
     pendingChanges = [];

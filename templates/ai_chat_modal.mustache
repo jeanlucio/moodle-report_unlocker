@@ -27,12 +27,6 @@
         "str_privacynotice": "What you type here and the course restrictions are sent to the AI provider configured for your site.",
         "str_send": "Send",
         "str_preview_title": "Proposed changes",
-        "str_activity": "Activity / Section",
-        "str_section": "Section",
-        "str_condtype": "Type",
-        "str_condition": "Current condition",
-        "str_newvalue": "New value",
-        "str_action": "Action",
         "str_confirm": "Apply changes",
         "str_cancel": "Cancel"
     }
@@ -83,21 +77,7 @@
                 <div id="ru-ai-preview-section" class="d-none">
                     <h6 class="ru-ai-strong mt-3 mb-1">{{str_preview_title}}</h6>
                     <p id="ru-ai-summary" class="text-muted small mb-2"></p>
-                    <div class="table-responsive">
-                        <table class="table table-sm table-bordered table-hover">
-                            <thead class="table-light">
-                                <tr>
-                                    <th scope="col">{{str_activity}}</th>
-                                    <th scope="col">{{str_section}}</th>
-                                    <th scope="col">{{str_condtype}}</th>
-                                    <th scope="col">{{str_condition}}</th>
-                                    <th scope="col">{{str_newvalue}}</th>
-                                    <th scope="col">{{str_action}}</th>
-                                </tr>
-                            </thead>
-                            <tbody id="ru-ai-preview-body"></tbody>
-                        </table>
-                    </div>
+                    <div id="ru-ai-preview-table" class="table-responsive"></div>
                 </div>
 
             </div>

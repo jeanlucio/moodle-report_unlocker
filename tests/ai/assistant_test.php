@@ -242,7 +242,7 @@ final class assistant_test extends \advanced_testcase {
         // The page renders the rows with this template, adding isdelete from the action (ai_chat.js).
         global $OUTPUT;
         $context = ['rows' => array_map(fn(array $row): array => $row + ['isdelete' => $row['action'] === 'delete'], $rows)];
-        $html = $OUTPUT->render_from_template('report_unlocker/ai_preview_rows', $context);
+        $html = $OUTPUT->render_from_template('report_unlocker/ai_preview_table', $context);
         $this->assertStringContainsString('<td>Quiz &amp; review</td>', $html);
         $this->assertStringContainsString('<td>Theory &amp; practice</td>', $html);
         $this->assertStringNotContainsString('&amp;amp;', $html);
