@@ -720,4 +720,34 @@ final class conditions_test extends \advanced_testcase {
             conditions::get_grade_items($course->id)[$item->id]
         );
     }
+
+    /**
+     * An entry is editable only when core lets the user edit it: the activity for an activity
+     * (moodle/course:manageactivities in the module), the course for a section (moodle/course:update).
+     */
+    public function test_entries_say_whether_the_user_may_edit_them(): void {
+        global $DB;
+        $this->resetAfterTest();
+
+        $course  = $this->getDataGenerator()->create_course(['numsections' => 1]);
+        $teacher = $this->getDataGenerator()->create_and_enrol($course, 'editingteacher');
+        $open    = (int) $this->getDataGenerator()->create_module('page', ['course' => $course->id])->cmid;
+        $locked  = (int) $this->getDataGenerator()->create_module('page', ['course' => $course->id])->cmid;
+        $date    = json_encode(['op' => '&', 'c' => [['type' => 'date', 'd' => '>=', 't' => 1000000]], 'showc' => [true]]);
+        foreach ([$open, $locked] as $cmid) {
+            $DB->set_field('course_modules', 'availability', $date, ['id' => $cmid]);
+        }
+        $DB->set_field('course_sections', 'availability', $date, ['course' => $course->id, 'section' => 1]);
+        rebuild_course_cache($course->id, true);
+        $roleid = (int) $DB->get_field('role', 'id', ['shortname' => 'editingteacher']);
+        assign_capability('moodle/course:manageactivities', CAP_PROHIBIT, $roleid, \context_module::instance($locked));
+        $this->setUser($teacher);
+
+        $editable = array_column(conditions::get_module_conditions($course->id), 'editable', 'id');
+        $this->assertSame([$open => true, $locked => false], $editable);
+        $this->assertSame([true], array_column(conditions::get_section_conditions($course->id), 'editable'));
+
+        assign_capability('moodle/course:update', CAP_PROHIBIT, $roleid, \context_course::instance($course->id));
+        $this->assertSame([false], array_column(conditions::get_section_conditions($course->id), 'editable'));
+    }
 }

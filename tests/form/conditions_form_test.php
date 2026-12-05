@@ -549,4 +549,49 @@ final class conditions_form_test extends \advanced_testcase {
             $this->assertSame([1 => false, 2 => !empty($submitted)], $changed);
         }
     }
+
+    /**
+     * An activity the user's role may not edit is shown frozen, with a note and nothing to remove,
+     * and sends no values even when they are forged; the other activities stay editable.
+     */
+    public function test_activity_the_role_cannot_edit_is_frozen(): void {
+        global $DB;
+        $DB->set_field('course_modules', 'availability', json_encode([
+            'op' => '&', 'c' => [['type' => 'date', 'd' => '>=', 't' => make_timestamp(2031, 1, 1)]], 'showc' => [true],
+        ]), ['id' => $this->cmids[1]]);
+        rebuild_course_cache($this->course->id, true);
+        $teacher = $this->getDataGenerator()->create_and_enrol($this->course, 'editingteacher');
+        $roleid = (int) $DB->get_field('role', 'id', ['shortname' => 'editingteacher']);
+        assign_capability(
+            'moodle/course:manageactivities',
+            CAP_PROHIBIT,
+            $roleid,
+            \context_module::instance($this->cmids[2])
+        );
+        $this->setUser($teacher);
+        $open   = 'mod_' . $this->cmids[1] . '_0';
+        $locked = 'mod_' . $this->cmids[2] . '_0';
+
+        $html = $this->build_form()->render();
+        $this->assertSame(1, substr_count($html, get_string('entrylocked', 'report_unlocker')));
+        $this->assertStringContainsString('name="' . $open . '[day]"', $html);
+        $this->assertStringContainsString('name="' . $open . '_remove"', $html);
+        $this->assertStringNotContainsString('name="' . $locked . '_completion"', $html);
+        $this->assertStringNotContainsString('name="' . $locked . '_remove"', $html);
+        $this->assertStringContainsString('id="id_submitbutton"', $html);
+
+        conditions_form::mock_submit([
+            'id' => $this->course->id,
+            $locked . '_completion' => $this->cmids[1],
+            $locked . '_remove' => 1,
+            'mod_' . $this->cmids[2] . '_op' => '|',
+            $open . '_remove' => 1,
+        ]);
+        $data = $this->build_form()->get_data();
+        $this->assertNotNull($data);
+        $this->assertFalse(property_exists($data, $locked . '_completion'));
+        $this->assertFalse(property_exists($data, $locked . '_remove'));
+        $this->assertFalse(property_exists($data, 'mod_' . $this->cmids[2] . '_op'));
+        $this->assertSame(1, (int) $data->{$open . '_remove'});
+    }
 }

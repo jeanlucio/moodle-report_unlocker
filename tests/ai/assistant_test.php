@@ -68,6 +68,7 @@ final class assistant_test extends \advanced_testcase {
      */
     public function test_profile_value_is_not_sent_to_the_ai(): void {
         $this->resetAfterTest();
+        $this->setAdminUser();
         global $DB;
 
         $course = $this->getDataGenerator()->create_course();
@@ -95,12 +96,49 @@ final class assistant_test extends \advanced_testcase {
     }
 
     /**
+     * An activity the user's role may not edit is not sent to the AI, and the preview drops a
+     * change to it.
+     */
+    public function test_activity_the_role_cannot_edit_is_left_out(): void {
+        global $DB;
+        $this->resetAfterTest();
+
+        $course  = $this->getDataGenerator()->create_course();
+        $teacher = $this->getDataGenerator()->create_and_enrol($course, 'editingteacher');
+        $open    = $this->getDataGenerator()->create_module('page', ['course' => $course->id, 'name' => 'Open page']);
+        $locked  = $this->getDataGenerator()->create_module('page', ['course' => $course->id, 'name' => 'Locked page']);
+        $date    = json_encode(['op' => '&', 'c' => [['type' => 'date', 'd' => '>=', 't' => 1000000]], 'showc' => [true]]);
+        foreach ([$open, $locked] as $mod) {
+            $DB->set_field('course_modules', 'availability', $date, ['id' => $mod->cmid]);
+        }
+        rebuild_course_cache($course->id, true);
+        $roleid = (int) $DB->get_field('role', 'id', ['shortname' => 'editingteacher']);
+        assign_capability('moodle/course:manageactivities', CAP_PROHIBIT, $roleid, \context_module::instance($locked->cmid));
+        $this->setUser($teacher);
+
+        $assistant = new assistant($course->id);
+        $buildcontext = new \ReflectionMethod($assistant, 'build_context');
+        $buildprompt  = new \ReflectionMethod($assistant, 'build_prompt');
+        $prompt = $buildprompt->invoke($assistant, 'Remove the dates', $buildcontext->invoke($assistant));
+        $this->assertStringContainsString('Open page', $prompt);
+        $this->assertStringNotContainsString('Locked page', $prompt);
+
+        $buildpreview = new \ReflectionMethod($assistant, 'build_preview');
+        $rows = $buildpreview->invoke($assistant, [
+            ['target' => 'module', 'id' => (int) $open->cmid, 'condition_index' => 0, 'action' => 'delete'],
+            ['target' => 'module', 'id' => (int) $locked->cmid, 'condition_index' => 0, 'action' => 'delete'],
+        ]);
+        $this->assertSame([(int) $open->cmid], array_column($rows, 'id'));
+    }
+
+    /**
      * The preview keeps only the updates the condition type allows: a new profile value is
      * dropped (it could only be the placeholder or a guess), and a change left with nothing
      * to update is not shown.
      */
     public function test_preview_drops_updates_the_condition_does_not_allow(): void {
         $this->resetAfterTest();
+        $this->setAdminUser();
         global $DB;
 
         $course = $this->getDataGenerator()->create_course();
@@ -134,6 +172,7 @@ final class assistant_test extends \advanced_testcase {
      */
     public function test_preview_names_items_and_date_direction(): void {
         $this->resetAfterTest();
+        $this->setAdminUser();
         global $DB;
 
         $course = $this->getDataGenerator()->create_course();
@@ -171,6 +210,7 @@ final class assistant_test extends \advanced_testcase {
     public function test_preview_uses_form_labels(): void {
         global $CFG, $DB;
         $this->resetAfterTest();
+        $this->setAdminUser();
         $CFG->enablecompletion = 1;
 
         $course = $this->getDataGenerator()->create_course(['enablecompletion' => 1]);
@@ -216,6 +256,7 @@ final class assistant_test extends \advanced_testcase {
      */
     public function test_preview_names_are_plain_text_and_changes_carry_fingerprints(): void {
         $this->resetAfterTest();
+        $this->setAdminUser();
         global $DB;
 
         $course = $this->getDataGenerator()->create_course(['numsections' => 1]);

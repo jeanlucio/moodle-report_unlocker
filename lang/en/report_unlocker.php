@@ -73,6 +73,7 @@ $string['conditiontype_profile'] = 'User profile';
 $string['conditiontype_unknownname'] = 'Unknown ({$a})';
 $string['dateafter'] = 'Allow from';
 $string['datebefore'] = 'Restrict until';
+$string['entrylocked'] = 'Your role does not allow changing these restrictions.';
 $string['entryop_and'] = 'must match all';
 $string['entryop_label'] = 'Student';
 $string['entryop_nand'] = 'must not match all';

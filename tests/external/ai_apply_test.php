@@ -212,6 +212,52 @@ final class ai_apply_test extends \advanced_testcase {
     }
 
     /**
+     * A change to an activity the user's role may not edit applies nothing, not even the changes
+     * to other activities in the same request, and a change to a section needs the right to edit
+     * the course: core asks for both before restrictions can be changed.
+     */
+    public function test_change_the_role_may_not_make_applies_nothing(): void {
+        global $DB;
+        $this->resetAfterTest();
+
+        $date  = ['type' => 'date', 'd' => '>=', 't' => 1000000];
+        $grade = ['type' => 'grade', 'id' => 9, 'min' => 40];
+        [$course, $locked] = $this->create_course_with_conditions([$date, $grade]);
+        $open = (int) $this->getDataGenerator()->create_module('assign', ['course' => $course->id])->cmid;
+        $this->set_conditions($open, [$date, $grade]);
+        $roleid = (int) $DB->get_field('role', 'id', ['shortname' => 'editingteacher']);
+        assign_capability('moodle/course:manageactivities', CAP_PROHIBIT, $roleid, \context_module::instance($locked));
+
+        $both = $this->with_fingerprints([
+            ['target' => 'module', 'id' => $open, 'condition_index' => 0, 'action' => 'delete'],
+            ['target' => 'module', 'id' => $locked, 'condition_index' => 0, 'action' => 'delete'],
+        ]);
+        try {
+            $this->apply($course->id, $both);
+            $this->fail('A change to an activity the role may not edit was applied.');
+        } catch (\required_capability_exception $e) {
+            $this->assertSame([$date, $grade], $this->get_conditions($locked));
+            $this->assertSame([$date, $grade], $this->get_conditions($open));
+        }
+        $this->apply($course->id, [$both[0]]);
+        $this->assertSame([$grade], $this->get_conditions($open));
+
+        $section = $DB->get_record('course_sections', ['course' => $course->id, 'section' => 1], '*', MUST_EXIST);
+        $stored  = json_encode(['op' => '&', 'c' => [$date, $grade], 'showc' => [true, true]]);
+        $DB->set_field('course_sections', 'availability', $stored, ['id' => $section->id]);
+        rebuild_course_cache($course->id, true);
+        assign_capability('moodle/course:update', CAP_PROHIBIT, $roleid, \context_course::instance($course->id));
+        try {
+            $this->apply($course->id, [
+                ['target' => 'section', 'id' => (int) $section->id, 'condition_index' => 0, 'action' => 'delete'],
+            ]);
+            $this->fail('A change to a section was applied without the right to edit the course.');
+        } catch (\required_capability_exception $e) {
+            $this->assertSame($stored, $DB->get_field('course_sections', 'availability', ['id' => $section->id]));
+        }
+    }
+
+    /**
      * Replaces the top-level conditions of an activity.
      *
      * @param int $cmid Course module ID.

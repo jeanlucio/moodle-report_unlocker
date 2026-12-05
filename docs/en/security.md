@@ -3,6 +3,7 @@
 * **Capability-based access control:** Only users with `report/unlocker:view` can access the
   report. Changing restrictions also requires `report/unlocker:editconditions`; a user without it
   (by default, a non-editing teacher) sees the restrictions as read-only text.
+* **Same rights as editing in Moodle:** The report never lets a user change what Moodle itself would not. An activity's restrictions can only be changed by a user who may edit that activity (`moodle/course:manageactivities` in the activity), and a section's by a user who may edit the course (`moodle/course:update`). Anything else is shown read-only, is not sent to the AI assistant, and is refused if a request asks to change it, so a permission override on a single activity is respected.
 * **Session key verification:** All modifications (edit, delete) require a valid session key.
 * **No lost updates:** If the restrictions of an activity or section change after the report page was opened (another tab, another teacher, the AI assistant), saving the page leaves them as they are and names them, instead of writing the page's old values over them.
 * **Server-side validation:** Restriction changes are validated against the course context.

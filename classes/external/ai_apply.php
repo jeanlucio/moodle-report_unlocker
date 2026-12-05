@@ -138,6 +138,16 @@ class ai_apply extends external_api {
             }
         }
 
+        // Core asks for the right to edit the activity, or the course's sections, before restrictions
+        // can be changed: a change the user may not make applies nothing, like an outdated one.
+        $modinfo = get_fast_modinfo($courseid);
+        foreach (array_keys($moduleconds) as $cmid) {
+            require_capability('moodle/course:manageactivities', $modinfo->get_cm($cmid)->context);
+        }
+        if (!empty($sectionconds)) {
+            require_capability('moodle/course:update', $context);
+        }
+
         $moduleupdates = [];
         foreach ($grouped['module'] as $cmid => $entry) {
             if (!isset($moduleconds[$cmid])) {

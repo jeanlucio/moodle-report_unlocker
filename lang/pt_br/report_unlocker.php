@@ -73,6 +73,7 @@ $string['conditiontype_profile'] = 'Perfil do usuário';
 $string['conditiontype_unknownname'] = 'Desconhecido ({$a})';
 $string['dateafter'] = 'Liberar a partir de';
 $string['datebefore'] = 'Restringir até';
+$string['entrylocked'] = 'Seu papel não permite alterar estas restrições.';
 $string['entryop_and'] = 'deve combinar tudo';
 $string['entryop_label'] = 'Estudante';
 $string['entryop_nand'] = 'não deve combinar tudo';

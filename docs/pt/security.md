@@ -4,6 +4,7 @@
   `report/unlocker:view` podem acessar o relatório. Alterar restrições exige também
   `report/unlocker:editconditions`; quem não tem essa permissão (por padrão, o professor sem
   edição) vê as restrições como texto, só para leitura.
+* **Mesmos direitos da edição no Moodle:** O relatório nunca deixa alterar o que o próprio Moodle não deixaria. As restrições de uma atividade só podem ser alteradas por quem pode editar essa atividade (`moodle/course:manageactivities` na atividade), e as de uma seção por quem pode editar o curso (`moodle/course:update`). O resto aparece só para leitura, não é enviado ao assistente de IA e é recusado se um pedido tentar alterá-lo, então uma sobrescrita de permissão feita numa única atividade é respeitada.
 * **Verificação de chave de sessão:** Todas as modificações (editar, excluir) exigem uma chave
   de sessão válida.
 * **Sem sobrescrever mudanças:** Se as restrições de uma atividade ou seção mudarem depois que a página do relatório foi aberta (outra aba, outro professor, o assistente de IA), salvar a página as deixa como estão e as cita, em vez de gravar por cima delas os valores antigos da página.

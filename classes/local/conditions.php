@@ -334,9 +334,12 @@ class conditions {
     /**
      * Returns all course modules that have at least one access condition.
      *
+     * An entry is editable when the current user may edit the activity itself, as core asks before
+     * its restrictions can be changed (moodle/course:manageactivities in the module).
+     *
      * @param int $courseid The course ID.
      * @return array List of module data, each with keys: type, id, name, modname, sectionnum, op, show, conditions,
-     *               types, fingerprint (see entry_fingerprint()).
+     *               types, fingerprint (see entry_fingerprint()), editable.
      */
     public static function get_module_conditions(int $courseid): array {
         $modinfo = get_fast_modinfo($courseid);
@@ -359,6 +362,7 @@ class conditions {
                 'conditions' => $conditions,
                 'types'      => array_values(array_unique(array_column($conditions, 'type'))),
                 'fingerprint' => self::entry_fingerprint($cm->availability),
+                'editable'   => has_capability('moodle/course:manageactivities', $cm->context),
             ];
         }
 
@@ -408,11 +412,12 @@ class conditions {
      * Returns all course sections that have at least one access condition.
      *
      * A section owned by a module (a subsection) is left out: it has the same restrictions as its
-     * module, which core keeps in step, and the module's entry edits both.
+     * module, which core keeps in step, and the module's entry edits both. An entry is editable when
+     * the current user may edit the course's sections, as core asks (moodle/course:update in the course).
      *
      * @param int $courseid The course ID.
      * @return array List of section data, each with keys: type, id, name, sectionnum, op, show, conditions, types,
-     *               fingerprint (see entry_fingerprint()).
+     *               fingerprint (see entry_fingerprint()), editable.
      */
     public static function get_section_conditions(int $courseid): array {
         global $DB;
@@ -424,8 +429,9 @@ class conditions {
             'id, section, name, availability'
         );
 
-        $modinfo = get_fast_modinfo($courseid);
-        $results = [];
+        $modinfo   = get_fast_modinfo($courseid);
+        $canupdate = has_capability('moodle/course:update', \context_course::instance($courseid));
+        $results   = [];
         foreach ($sections as $section) {
             $conditions = self::parse_all($section->availability);
             if (empty($conditions)) {
@@ -455,6 +461,7 @@ class conditions {
                 'conditions' => $conditions,
                 'types'      => array_values(array_unique(array_column($conditions, 'type'))),
                 'fingerprint' => self::entry_fingerprint($section->availability),
+                'editable'   => $canupdate,
             ];
         }
 

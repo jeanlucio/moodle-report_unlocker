@@ -97,9 +97,11 @@ if ($fromform = $mform->get_data()) {
         return true;
     };
 
+    // An entry the user may not change (see conditions::get_module_conditions()) is frozen in the form,
+    // so it sends no values; it is left out here too.
     $moduleupdates = [];
     foreach ($moduleentries as $mc) {
-        if ($isstale($mc, 'mod_' . $mc['id'])) {
+        if (empty($mc['editable']) || $isstale($mc, 'mod_' . $mc['id'])) {
             continue;
         }
         $updates      = [];
@@ -276,7 +278,7 @@ if ($fromform = $mform->get_data()) {
 
     $sectionupdates = [];
     foreach ($sectionentries as $sc) {
-        if ($isstale($sc, 'sec_' . $sc['id'])) {
+        if (empty($sc['editable']) || $isstale($sc, 'sec_' . $sc['id'])) {
             continue;
         }
         $updates      = [];

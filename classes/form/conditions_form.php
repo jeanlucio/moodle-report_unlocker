@@ -62,6 +62,12 @@ class conditions_form extends moodleform {
     /** @var array Options for the date selectors, with a year range fitted to the course's dates. */
     private array $dateoptions = ['optional' => false];
 
+    /** @var bool Whether the user may change the entry being rendered (see conditions::get_module_conditions()). */
+    private bool $entryeditable = true;
+
+    /** @var string[] Names of the fields of the entries the user may not change, frozen in definition(). */
+    private array $lockednames = [];
+
     /**
      * Builds the form elements dynamically from the module and section lists
      * passed in via $customdata.
@@ -125,6 +131,7 @@ class conditions_form extends moodleform {
                     )
                 );
                 $this->add_fingerprint('mod_' . $mc['id'], $mc['fingerprint']);
+                $first = $this->start_entry($mc, $canedit);
                 $this->render_op_row('mod_' . $mc['id'], $mc['op'] ?? '&', (bool) ($mc['show'] ?? true));
 
                 foreach ($mc['conditions'] as $cond) {
@@ -139,6 +146,7 @@ class conditions_form extends moodleform {
                         $playerhuddata
                     );
                 }
+                $this->end_entry($first, $canedit);
 
                 $mform->addElement('html', html_writer::end_tag('div'));
             }
@@ -164,6 +172,7 @@ class conditions_form extends moodleform {
                     )
                 );
                 $this->add_fingerprint('sec_' . $sc['id'], $sc['fingerprint']);
+                $first = $this->start_entry($sc, $canedit);
                 $this->render_op_row('sec_' . $sc['id'], $sc['op'] ?? '&', (bool) ($sc['show'] ?? true));
 
                 foreach ($sc['conditions'] as $cond) {
@@ -178,12 +187,16 @@ class conditions_form extends moodleform {
                         $playerhuddata
                     );
                 }
+                $this->end_entry($first, $canedit);
 
                 $mform->addElement('html', html_writer::end_tag('div'));
             }
         }
 
         $mform->setDefaults($this->defaults);
+        if (!empty($this->lockednames)) {
+            $mform->hardFreeze($this->lockednames);
+        }
 
         // A user who can only view the report sees the restrictions as text: saving would be refused.
         if (!$canedit) {
@@ -266,6 +279,49 @@ class conditions_form extends moodleform {
         }
         $value = (float) str_replace(',', '.', $raw);
         return $value > 100 ? false : $value;
+    }
+
+    /**
+     * Starts the fields of an entry, saying so when the user may not change it.
+     *
+     * Core asks for more than the report's own capability before restrictions can be changed: the
+     * right to edit the activity, or the course's sections (see conditions::get_module_conditions()).
+     *
+     * @param array $entry The entry, from conditions::get_module_conditions() or conditions::get_section_conditions().
+     * @param bool $canedit Whether the user may edit restrictions in this report at all.
+     * @return int Position of the entry's first field, for end_entry().
+     */
+    private function start_entry(array $entry, bool $canedit): int {
+        $this->entryeditable = $canedit && !empty($entry['editable']);
+        if ($canedit && !$this->entryeditable) {
+            $this->_form->addElement('html', html_writer::tag(
+                'p',
+                html_writer::tag('i', '', ['class' => 'fa fa-lock me-1', 'aria-hidden' => 'true']) .
+                    get_string('entrylocked', 'report_unlocker'),
+                ['class' => 'small mb-2']
+            ));
+        }
+        return count($this->_form->_elements);
+    }
+
+    /**
+     * Ends the fields of an entry, keeping them for definition() to freeze when the user may not change it.
+     *
+     * A frozen field sends no value, so the entry is saved as it is.
+     *
+     * @param int $first Position of the entry's first field, from start_entry().
+     * @param bool $canedit Whether the user may edit restrictions in this report at all.
+     * @return void
+     */
+    private function end_entry(int $first, bool $canedit): void {
+        if (!$canedit || $this->entryeditable) {
+            return;
+        }
+        foreach (array_slice($this->_form->_elements, $first) as $element) {
+            if (!in_array($element->getType(), ['html', 'hidden', 'static'], true) && (string) $element->getName() !== '') {
+                $this->lockednames[] = $element->getName();
+            }
+        }
     }
 
     /**
@@ -440,8 +496,8 @@ class conditions_form extends moodleform {
         $data       = $cond['data'];
         $removename = $prefix . '_' . $index . '_remove';
 
-        // A user who can only view the report has nothing to remove.
-        $removeelem = empty($this->_customdata['canedit'] ?? true)
+        // A user who can only view the report, or may not change this entry, has nothing to remove.
+        $removeelem = !$this->entryeditable
             ? $mform->createElement('static', 'lbl_' . $removename, '', '')
             : $mform->createElement('advcheckbox', $removename, '', get_string('removecondition', 'report_unlocker'));
 

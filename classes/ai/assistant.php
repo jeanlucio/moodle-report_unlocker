@@ -43,10 +43,10 @@ class assistant {
     /** @var int The course ID. */
     private int $courseid;
 
-    /** @var array Module entries from conditions::get_module_conditions(). */
+    /** @var array Module entries from conditions::get_module_conditions() the user may change. */
     private array $modules;
 
-    /** @var array Section entries from conditions::get_section_conditions(). */
+    /** @var array Section entries from conditions::get_section_conditions() the user may change. */
     private array $sections;
 
     /** @var array|null Profile field labels keyed by "sf:shortname" or "cf:shortname", loaded on first use. */
@@ -78,8 +78,10 @@ class assistant {
      */
     public function __construct(int $courseid) {
         $this->courseid = $courseid;
-        $this->modules  = conditions::get_module_conditions($courseid);
-        $this->sections = conditions::get_section_conditions($courseid);
+        // Only what the user may change is sent to the AI and can appear in the preview.
+        $editable = static fn(array $entry): bool => !empty($entry['editable']);
+        $this->modules  = array_values(array_filter(conditions::get_module_conditions($courseid), $editable));
+        $this->sections = array_values(array_filter(conditions::get_section_conditions($courseid), $editable));
     }
 
     /**
