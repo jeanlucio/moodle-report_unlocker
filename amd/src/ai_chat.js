@@ -206,6 +206,11 @@ const setLoading = loading => {
         spinner.classList.remove('d-none');
     } else {
         spinner.classList.add('d-none');
+        // Disabling the focused button sends the focus to the page body, where the modal no longer
+        // hears Escape and a keyboard user loses their place: give it back to the message box.
+        if (modal.classList.contains('show') && !modal.contains(document.activeElement)) {
+            modal.querySelector('#ru-ai-input').focus();
+        }
     }
 };
 
