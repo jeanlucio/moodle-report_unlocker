@@ -981,4 +981,74 @@ final class condition_writer_test extends \advanced_testcase {
         $this->assertSame(2, $events[0]->other['sectionnum']);
         $this->assertGreaterThan(1, (int) $DB->get_field('course_sections', 'timemodified', ['id' => $section->id]));
     }
+
+    /**
+     * Creates a subsection whose module and section carry the same restriction, as core makes them.
+     *
+     * @return array [course, subsection module record, its section record, stored availability].
+     */
+    private function create_restricted_subsection(): array {
+        global $DB;
+        \core_plugin_manager::resolve_plugininfo_class('mod')::enable_plugin('subsection', 1);
+
+        $course = $this->getDataGenerator()->create_course(['numsections' => 1]);
+        $json   = $this->avail(['type' => 'date', 'd' => '>=', 't' => 1000000]);
+        $module = $this->getDataGenerator()->create_module('subsection', [
+            'course' => $course->id, 'section' => 1, 'availability' => $json,
+        ]);
+        $section = $DB->get_record(
+            'course_sections',
+            ['component' => 'mod_subsection', 'itemid' => $module->id],
+            '*',
+            MUST_EXIST
+        );
+        $this->assertSame($json, $this->get_cm_availability((int) $module->cmid));
+        $this->assertSame($json, $section->availability);
+        return [$course, $module, $section, $json];
+    }
+
+    /**
+     * Saving a subsection's section through the format API gives its module the same
+     * restrictions, as core keeps them in step.
+     */
+    public function test_save_section_keeps_subsection_module_in_step(): void {
+        $this->resetAfterTest();
+        [$course, $module, $section] = $this->create_restricted_subsection();
+
+        condition_writer::save_section($course->id, [[
+            'sectionid' => $section->id,
+            'updates'   => [0 => ['t' => 2000000]],
+            'removals'  => [],
+        ]]);
+
+        $expected = $this->avail(['type' => 'date', 'd' => '>=', 't' => 2000000]);
+        $this->assertSame($expected, $this->get_section_availability((int) $section->id));
+        $this->assertSame($expected, $this->get_cm_availability((int) $module->cmid));
+    }
+
+    /**
+     * Saving a subsection's module gives its section the same restrictions, as editing the module
+     * does; removing every condition clears both.
+     */
+    public function test_save_module_keeps_subsection_section_in_step(): void {
+        $this->resetAfterTest();
+        [$course, $module, $section] = $this->create_restricted_subsection();
+
+        condition_writer::save_module($course->id, [[
+            'cmid'     => $module->cmid,
+            'updates'  => [0 => ['d' => '<']],
+            'removals' => [],
+        ]]);
+        $expected = $this->avail(['type' => 'date', 'd' => '<', 't' => 1000000]);
+        $this->assertSame($expected, $this->get_cm_availability((int) $module->cmid));
+        $this->assertSame($expected, $this->get_section_availability((int) $section->id));
+
+        condition_writer::save_module($course->id, [[
+            'cmid'     => $module->cmid,
+            'updates'  => [],
+            'removals' => [0],
+        ]]);
+        $this->assertNull($this->get_cm_availability((int) $module->cmid));
+        $this->assertNull($this->get_section_availability((int) $section->id));
+    }
 }

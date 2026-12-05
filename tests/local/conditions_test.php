@@ -653,4 +653,23 @@ final class conditions_test extends \advanced_testcase {
         $profile = conditions::get_profile_fields();
         $this->assertSame('Code & ID', $profile[get_string('profilecustomfields', 'report_unlocker')]['cf:' . $field->shortname]);
     }
+
+    /**
+     * A subsection's restrictions are listed once, under its module: its section carries the same
+     * restrictions and is left out of the section entries.
+     */
+    public function test_subsection_restrictions_are_listed_once(): void {
+        $this->resetAfterTest();
+        \core_plugin_manager::resolve_plugininfo_class('mod')::enable_plugin('subsection', 1);
+        $course = $this->getDataGenerator()->create_course(['numsections' => 1]);
+        $json   = json_encode(['op' => '&', 'c' => [['type' => 'date', 'd' => '>=', 't' => 1000000]], 'showc' => [true]]);
+        $module = $this->getDataGenerator()->create_module('subsection', [
+            'course' => $course->id, 'section' => 1, 'availability' => $json,
+        ]);
+        $this->getDataGenerator()->create_module('page', ['course' => $course->id, 'section' => 1]);
+        \course_update_section($course, get_fast_modinfo($course)->get_section_info(1), ['availability' => $json]);
+
+        $this->assertSame([(int) $module->cmid], array_column(conditions::get_module_conditions($course->id), 'id'));
+        $this->assertSame([1], array_column(conditions::get_section_conditions($course->id), 'sectionnum'));
+    }
 }

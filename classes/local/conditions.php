@@ -362,6 +362,9 @@ class conditions {
     /**
      * Returns all course sections that have at least one access condition.
      *
+     * A section owned by a module (a subsection) is left out: it has the same restrictions as its
+     * module, which core keeps in step, and the module's entry edits both.
+     *
      * @param int $courseid The course ID.
      * @return array List of section data, each with keys: type, id, name, sectionnum, conditions, types.
      */
@@ -375,10 +378,15 @@ class conditions {
             'id, section, name, availability'
         );
 
+        $modinfo = get_fast_modinfo($courseid);
         $results = [];
         foreach ($sections as $section) {
             $conditions = self::parse_all($section->availability);
             if (empty($conditions)) {
+                continue;
+            }
+            $sectioninfo = $modinfo->get_section_info_by_id((int) $section->id);
+            if ($sectioninfo?->get_component_instance() instanceof \core_courseformat\sectiondelegatemodule) {
                 continue;
             }
             $availdata   = json_decode($section->availability ?? '', true);

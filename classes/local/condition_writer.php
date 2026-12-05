@@ -129,6 +129,9 @@ class condition_writer {
      * Pre-loads all records in a single query. Cache is rebuilt only if anything changed, and a
      * course_module_updated event is triggered for each changed module, as editing it does.
      *
+     * A module that owns a section (a subsection) has the same restrictions as that section, which
+     * core keeps in step: the section gets the new restrictions too, as editing the module does.
+     *
      * @param int $courseid Course ID used to validate ownership and rebuild cache.
      * @param array $moduleupdates Batch of module condition changes.
      * @return void
@@ -174,7 +177,7 @@ class condition_writer {
                 'id'           => $cmid,
                 'availability' => $newjson,
             ]);
-            $changedcmids[] = $cmid;
+            $changedcmids[$cmid] = $newjson;
         }
 
         if (empty($changedcmids)) {
@@ -182,9 +185,20 @@ class condition_writer {
         }
         rebuild_course_cache($courseid, true);
 
-        $modinfo = get_fast_modinfo($courseid);
-        foreach ($changedcmids as $cmid) {
-            \core\event\course_module_updated::create_from_cm($modinfo->get_cm($cmid))->trigger();
+        $modinfo   = get_fast_modinfo($courseid);
+        $delegated = [];
+        foreach ($changedcmids as $cmid => $newjson) {
+            $cm = $modinfo->get_cm($cmid);
+            \core\event\course_module_updated::create_from_cm($cm)->trigger();
+            $section = $cm->get_delegated_section_info();
+            if ($section !== null) {
+                $delegated[] = [$section, $newjson];
+            }
+        }
+
+        $sectionactions = \core_courseformat\formatactions::section($courseid);
+        foreach ($delegated as [$section, $newjson]) {
+            $sectionactions->update($section, ['availability' => $newjson]);
         }
     }
 
@@ -199,8 +213,10 @@ class condition_writer {
      * Each sectionid must appear only once: every entry is applied to the stored JSON, so a
      * second entry for the same sectionid would overwrite the first.
      *
-     * Pre-loads all records in a single query. Cache is rebuilt only if anything changed, and a
-     * course_section_updated event is triggered for each changed section, as editing it does.
+     * Pre-loads all records in a single query. Each changed section is saved through the course
+     * format's section API, as editing it does: the format and the component that owns a delegated
+     * section (a subsection's module gets the same restrictions) are told, the section cache is
+     * refreshed and a course_section_updated event is triggered.
      *
      * @param int $courseid Course ID used to validate ownership and rebuild cache.
      * @param array $sectionupdates Batch of section condition changes.
@@ -218,11 +234,12 @@ class condition_writer {
         $inparams['course'] = $courseid;
 
         $sections = $DB->get_records_sql(
-            "SELECT id, section, availability FROM {course_sections} WHERE course = :course AND id $insql",
+            "SELECT id, availability FROM {course_sections} WHERE course = :course AND id $insql",
             $inparams
         );
 
-        $changedsections = [];
+        $modinfo        = get_fast_modinfo($courseid);
+        $sectionactions = \core_courseformat\formatactions::section($courseid);
 
         foreach ($sectionupdates as $update) {
             $sectionid = (int) $update['sectionid'];
@@ -243,27 +260,10 @@ class condition_writer {
                 continue;
             }
 
-            $DB->update_record('course_sections', (object) [
-                'id'           => $sectionid,
-                'availability' => $newjson,
-                'timemodified' => time(),
-            ]);
-            $changedsections[] = $sections[$sectionid];
-        }
-
-        if (empty($changedsections)) {
-            return;
-        }
-        rebuild_course_cache($courseid, true);
-
-        $context = \context_course::instance($courseid);
-        foreach ($changedsections as $section) {
-            \core\event\course_section_updated::create([
-                'objectid' => (int) $section->id,
-                'courseid' => $courseid,
-                'context'  => $context,
-                'other'    => ['sectionnum' => (int) $section->section],
-            ])->trigger();
+            $sectionactions->update(
+                $modinfo->get_section_info_by_id($sectionid, MUST_EXIST),
+                ['availability' => $newjson]
+            );
         }
     }
 }
