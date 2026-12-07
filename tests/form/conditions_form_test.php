@@ -86,6 +86,7 @@ final class conditions_form_test extends \advanced_testcase {
             'groups'        => conditions::get_groups($id),
             'groupings'     => conditions::get_groupings($id),
             'gradeitems'    => conditions::get_grade_items($id),
+            'owngradeitems' => conditions::get_own_grade_items($id),
             'completioncms' => conditions::get_cms_with_completion($id),
             'profilefields' => conditions::get_profile_fields(),
             'playerhuddata' => conditions::get_playerhud_data($id),
@@ -452,6 +453,72 @@ final class conditions_form_test extends \advanced_testcase {
         );
 
         $removed = $submitted + ['mod_' . $this->cmids[2] . '_0_remove' => 1];
+        $this->assertSame([], $form->validation($removed, []));
+    }
+
+    /**
+     * Creates an assignment restricted by a grade condition on the course total, or on its own
+     * grade item.
+     *
+     * @param bool $onitself Whether the condition uses the assignment's own grade item.
+     * @return array The assignment's course module id, its own grade item id and the course total's id.
+     */
+    private function create_graded_activity(bool $onitself = false): array {
+        global $CFG, $DB;
+        require_once($CFG->libdir . '/gradelib.php');
+        $assign = $this->getDataGenerator()->create_module('assign', ['course' => $this->course->id, 'name' => 'Essay']);
+        $own    = \grade_item::fetch([
+            'courseid' => $this->course->id, 'itemmodule' => 'assign', 'iteminstance' => $assign->id,
+        ]);
+        $total  = \grade_item::fetch_course_item($this->course->id);
+        $DB->set_field('course_modules', 'availability', json_encode([
+            'op' => '&',
+            'c' => [['type' => 'grade', 'id' => (int) ($onitself ? $own->id : $total->id), 'min' => 50]],
+            'showc' => [true],
+        ]), ['id' => $assign->cmid]);
+        rebuild_course_cache($this->course->id, true);
+        return [(int) $assign->cmid, (int) $own->id, (int) $total->id];
+    }
+
+    /**
+     * A grade select offers the course total but not the activity's own grade item, and tells
+     * report_unlocker/option_lists to leave that item out of the full list as well.
+     */
+    public function test_activity_grade_is_not_offered_as_its_own_condition(): void {
+        [$cmid, $ownid, $totalid] = $this->create_graded_activity();
+        $name = 'mod_' . $cmid . '_0_grade';
+        conditions_form::mock_submit(['id' => $this->course->id]);
+
+        $html    = $this->build_form()->render();
+        $options = $this->get_options($html, $name);
+
+        $this->assertSame([get_string('coursetotal', 'grades'), true], $options[$totalid]);
+        $this->assertArrayNotHasKey($ownid, $options);
+        $this->assertSame(1, preg_match('/<select[^>]*name="' . $name . '"[^>]*>/', $html, $m));
+        $this->assertStringContainsString('data-unlocker-exclude="' . $ownid . '"', $m[0]);
+    }
+
+    /**
+     * A stored grade condition on the activity's own grade item keeps its option, named after the
+     * item, and the form refuses to save it unless the condition is removed.
+     */
+    public function test_own_grade_is_refused(): void {
+        [$cmid, $ownid] = $this->create_graded_activity(true);
+        $name = 'mod_' . $cmid . '_0_grade';
+
+        $options = $this->get_options($this->build_form()->render(), $name);
+        $this->assertSame([get_string('gradeitemself', 'report_unlocker', 'Essay'), true], $options[$ownid]);
+
+        $submitted = ['id' => $this->course->id, $name => $ownid, $name . '_min' => '', $name . '_max' => ''];
+        conditions_form::mock_submit($submitted);
+        $form = $this->build_form();
+        $this->assertNull($form->get_data());
+        $this->assertSame(
+            ['grp_' . $name => get_string('error_gradeself', 'report_unlocker')],
+            $form->validation($submitted, [])
+        );
+
+        $removed = $submitted + ['mod_' . $cmid . '_0_remove' => 1];
         $this->assertSame([], $form->validation($removed, []));
     }
 

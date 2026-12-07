@@ -750,4 +750,75 @@ final class conditions_test extends \advanced_testcase {
         assign_capability('moodle/course:update', CAP_PROHIBIT, $roleid, \context_course::instance($course->id));
         $this->assertSame([false], array_column(conditions::get_section_conditions($course->id), 'editable'));
     }
+
+    /**
+     * The grade items offered are the ones the core restriction form offers: the course and
+     * category totals and an activity's second item (a workshop's assessment grade) included,
+     * named as core names them, but not the items of an activity being deleted.
+     */
+    public function test_grade_items_are_the_ones_core_offers(): void {
+        global $CFG, $DB;
+        require_once($CFG->libdir . '/gradelib.php');
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $generator = $this->getDataGenerator();
+        $course    = $generator->create_course();
+        $category  = $generator->create_grade_category(['courseid' => $course->id, 'fullname' => 'Labs & essays']);
+        $workshop  = $generator->create_module('workshop', ['course' => $course->id, 'name' => 'Peer review']);
+        $deleted   = $generator->create_module('assign', ['course' => $course->id, 'name' => 'Old task']);
+        $DB->set_field('course_modules', 'deletioninprogress', 1, ['id' => $deleted->cmid]);
+        rebuild_course_cache($course->id, true);
+
+        $items = conditions::get_grade_items($course->id);
+
+        $courseitem   = \grade_item::fetch_course_item($course->id);
+        $categoryitem = \grade_category::fetch(['id' => $category->id])->load_grade_item();
+        $this->assertSame(get_string('coursetotal', 'grades'), $items[$courseitem->id]);
+        $this->assertSame(
+            get_string('categorytotalfull', 'grades', (object) ['category' => 'Labs & essays']),
+            $items[$categoryitem->id]
+        );
+        $workshopitems = \grade_item::fetch_all([
+            'courseid' => $course->id, 'itemmodule' => 'workshop', 'iteminstance' => $workshop->id,
+        ]);
+        $this->assertCount(2, $workshopitems);
+        foreach ($workshopitems as $item) {
+            $this->assertSame($item->get_name(true), $items[$item->id]);
+        }
+        $deleteditem = \grade_item::fetch([
+            'courseid' => $course->id, 'itemmodule' => 'assign', 'iteminstance' => $deleted->id,
+        ]);
+        $this->assertArrayNotHasKey($deleteditem->id, $items);
+
+        $expected = array_keys(\grade_item::fetch_all(['courseid' => $course->id]));
+        $expected = array_values(array_diff($expected, [$deleteditem->id]));
+        $actual   = array_keys($items);
+        sort($expected);
+        sort($actual);
+        $this->assertSame($expected, $actual);
+    }
+
+    /**
+     * Each activity's own grade items are mapped to its course module: both items of a workshop,
+     * the one item of an assignment, and no course or category total.
+     */
+    public function test_own_grade_items_are_mapped_to_their_activity(): void {
+        global $CFG;
+        require_once($CFG->libdir . '/gradelib.php');
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $generator = $this->getDataGenerator();
+        $course    = $generator->create_course();
+        $workshop  = $generator->create_module('workshop', ['course' => $course->id]);
+        $assign    = $generator->create_module('assign', ['course' => $course->id]);
+
+        $own = conditions::get_own_grade_items($course->id);
+
+        $ids = fn(string $module, int $instance): array => array_map('intval', array_keys(\grade_item::fetch_all([
+            'courseid' => $course->id, 'itemmodule' => $module, 'iteminstance' => $instance,
+        ])));
+        $this->assertEqualsCanonicalizing($ids('workshop', (int) $workshop->id), $own[(int) $workshop->cmid]);
+        $this->assertSame($ids('assign', (int) $assign->id), $own[(int) $assign->cmid]);
+        $this->assertCount(2, $own);
+    }
 }

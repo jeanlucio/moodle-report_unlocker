@@ -208,12 +208,13 @@ class conditions_form extends moodleform {
 
     /**
      * Checks the grade ranges and the profile values the way the core restriction forms do, and
-     * that no activity depends on its own completion.
+     * that no activity depends on its own completion or on a grade in itself.
      *
      * Each bound is empty or a percentage from 0 to 100, and the minimum must be lower than the
      * maximum. A bound that cannot be read would otherwise be saved as 0, and a backward range
      * blocks the activity for everyone. An activity that requires its own completion can never be
-     * opened by a student who has not completed it already. A profile operator that compares a
+     * opened by a student who has not completed it already, nor one that requires a grade in itself
+     * by a student who has not been graded in it. A profile operator that compares a
      * value needs one: with an empty value, "contains" lets every student in and "does not contain"
      * keeps every student out.
      *
@@ -238,6 +239,14 @@ class conditions_form extends moodleform {
                 $isremoved = !empty($data[substr($name, 0, -strlen('_completion')) . '_remove']);
                 if (!$isremoved && (int) $value === (int) $matches[1]) {
                     $errors['grp_' . $name] = get_string('error_completionself', 'report_unlocker');
+                }
+                continue;
+            }
+            if (preg_match('/^mod_([0-9]+)_[0-9]+_grade$/', (string) $name, $matches)) {
+                $isremoved = !empty($data[substr($name, 0, -strlen('_grade')) . '_remove']);
+                $ownitems  = $this->_customdata['owngradeitems'][(int) $matches[1]] ?? [];
+                if (!$isremoved && in_array((int) $value, $ownitems, true)) {
+                    $errors['grp_' . $name] = get_string('error_gradeself', 'report_unlocker');
                 }
                 continue;
             }
@@ -670,19 +679,33 @@ class conditions_form extends moodleform {
         $fnamemin = $prefix . '_' . $index . '_grade_min';
         $fnamemax = $prefix . '_' . $index . '_grade_max';
 
+        // An activity's own grade items are not offered as a condition of it, as in the core restriction
+        // form; report_unlocker/option_lists leaves them out of the full list too. A stored reference
+        // to one of them is kept as its own option.
+        $owncmid  = str_starts_with($prefix, 'mod_') ? (int) substr($prefix, 4) : 0;
+        $ownitems = $this->_customdata['owngradeitems'][$owncmid] ?? [];
         $gradeitemid = (int) ($data['id'] ?? 0);
-        $gradeopts   = $this->select_options(
-            $gradeitems,
+        if (in_array($gradeitemid, $ownitems, true) && isset($gradeitems[$gradeitemid])) {
+            $orphanlabel = get_string('gradeitemself', 'report_unlocker', $gradeitems[$gradeitemid]);
+        } else {
+            $orphanlabel = get_string('gradeitemnotfound', 'report_unlocker', $gradeitemid);
+        }
+        $gradeopts = $this->select_options(
+            array_diff_key($gradeitems, array_flip($ownitems)),
             $gradeitemid,
             get_string('nogradeitems', 'report_unlocker'),
-            get_string('gradeitemnotfound', 'report_unlocker', $gradeitemid)
+            $orphanlabel
         );
+        $gradeattributes = ['data-unlocker-list' => 'grade'];
+        if ($ownitems) {
+            $gradeattributes['data-unlocker-exclude'] = implode(',', $ownitems);
+        }
         $selectelem = $mform->createElement(
             'select',
             $fnameid,
             '',
             self::html_labels($gradeopts),
-            ['data-unlocker-list' => 'grade']
+            $gradeattributes
         );
 
         $mform->addGroup(

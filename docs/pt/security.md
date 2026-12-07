@@ -36,8 +36,9 @@ identificação é 2024123") nunca é enviado: a IA vê um marcador, não conseg
 o valor guardado é sempre mantido. O painel do assistente avisa o professor do que é enviado.
 Ele gera uma prévia e não aplica nada sem confirmação explícita. A resposta da IA é tratada
 como não confiável: cada mudança proposta é conferida no servidor, antes da prévia e de novo
-antes de ser gravada. Os ids precisam ser itens do curso, a faixa de nota precisa ficar entre 0
-e 100 com o mínimo menor que o máximo, e uma mudança que deixaria a restrição ilegível para o
+antes de ser gravada. Os ids precisam ser itens do curso, uma atividade não pode passar a depender
+da própria conclusão nem de uma nota nela mesma, a faixa de nota precisa ficar entre 0 e 100 com o
+mínimo menor que o máximo, e uma mudança que deixaria a restrição ilegível para o
 Moodle é descartada. Se as restrições mudaram depois da prévia, nada é aplicado e o professor
 é convidado a pedir ao assistente de novo.
 

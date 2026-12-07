@@ -96,17 +96,22 @@ class ai_updates {
     /** @var array Lists of id => name, keyed by groups, groupings, gradeitems, completioncms, playerhuditems, playerhudclasses. */
     private array $lists;
 
+    /** @var array The grade items of each activity, course module id => grade item ids (conditions::get_own_grade_items()). */
+    private array $owngradeitems;
+
     /**
      * Creates the validator for the items of one course.
      *
      * @param array $lists Lists of id => name, keyed by groups, groupings, gradeitems, completioncms,
      *     playerhuditems and playerhudclasses; a missing list counts as empty.
+     * @param array $owngradeitems The grade items of each activity, course module id => grade item ids.
      */
-    public function __construct(array $lists) {
+    public function __construct(array $lists, array $owngradeitems = []) {
         $this->lists = $lists + array_fill_keys(
             ['groups', 'groupings', 'gradeitems', 'completioncms', 'playerhuditems', 'playerhudclasses'],
             []
         );
+        $this->owngradeitems = $owngradeitems;
     }
 
     /**
@@ -124,7 +129,7 @@ class ai_updates {
             'completioncms'    => conditions::get_cms_with_completion($courseid),
             'playerhuditems'   => $playerhud['items'],
             'playerhudclasses' => $playerhud['classes'],
-        ]);
+        ], conditions::get_own_grade_items($courseid));
     }
 
     /**
@@ -132,9 +137,9 @@ class ai_updates {
      *
      * Unknown fields, fields of another type and values of the wrong type are dropped, and so are
      * updates that would leave the condition broken: an id that is not an item of the course, an
-     * activity that depends on its own completion, a profile operator that would need the hidden
-     * value (or forbid the stored one), and a grade range outside 0-100 or with the minimum not
-     * below the maximum. Types that cannot be edited here (nested groups, conditions from other
+     * activity that depends on its own completion or on a grade in itself, a profile operator that
+     * would need the hidden value (or forbid the stored one), and a grade range outside 0-100 or with
+     * the minimum not below the maximum. Types that cannot be edited here (nested groups, conditions from other
      * plugins) get no updates.
      *
      * @param array $cond The stored condition, as returned by conditions::parse_all() (keys type and data).
@@ -155,6 +160,10 @@ class ai_updates {
 
         if ($type === 'completion' && $cmid > 0 && ($clean['cm'] ?? 0) === $cmid) {
             unset($clean['cm']);
+        }
+
+        if ($type === 'grade' && isset($clean['id']) && in_array($clean['id'], $this->owngradeitems[$cmid] ?? [], true)) {
+            unset($clean['id']);
         }
 
         if ($type === 'playerhud') {

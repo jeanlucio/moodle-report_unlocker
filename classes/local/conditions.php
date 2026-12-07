@@ -142,74 +142,108 @@ class conditions {
     }
 
     /**
-     * Returns all grade items available in the course, keyed by grade item ID.
+     * Returns the grade items a grade restriction can use, keyed by grade item ID.
      *
-     * Skips secondary grade items (itemnumber > 0). For module-type items with no
-     * explicit itemname, the activity name is resolved via modinfo.
+     * The same items the core restriction form offers (availability_grade\frontend): every grade
+     * item of the course, the course and category totals and an activity's further items (a
+     * workshop's assessment grade, a forum's whole-forum grade) included, but not the items of an
+     * activity being deleted. Names follow grade_item::get_name(true), in gradebook order; an
+     * activity item with no name of its own is named after its activity.
      *
      * @param int $courseid The course ID.
      * @return array Map of grade_item id => display name (plain text).
      */
     public static function get_grade_items(int $courseid): array {
+        $modinfo = get_fast_modinfo($courseid);
+        $context = \context_course::instance($courseid);
+        $result  = [];
+
+        foreach (self::load_grade_items($courseid) as $item) {
+            $cm = null;
+            if ($item->itemtype === 'mod') {
+                $cm = $modinfo->get_instances_of((string) $item->itemmodule)[(int) $item->iteminstance] ?? null;
+                if ($cm !== null && $cm->deletioninprogress) {
+                    continue;
+                }
+            }
+
+            if ((string) $item->itemname !== '') {
+                $name = text::plain_string($item->itemname, $context);
+            } else if ($item->itemtype === 'course') {
+                $name = get_string('coursetotal', 'grades');
+            } else if ($item->itemtype === 'category') {
+                $category = text::plain_string((string) $item->catname, $context);
+                $name = get_string('categorytotalfull', 'grades', (object) ['category' => $category]);
+            } else if ($item->itemtype === 'mod') {
+                $name = $cm !== null ? text::plain_string($cm->name, $context) : self::module_label($item);
+            } else {
+                $name = get_string('gradenoun');
+            }
+            $result[(int) $item->id] = $name;
+        }
+
+        return $result;
+    }
+
+    /**
+     * Returns the grade items of each activity of the course, keyed by course module ID.
+     *
+     * A grade restriction on an activity must not use these: the activity would need a grade in
+     * itself before a student could open it, as the core restriction form knows when it leaves
+     * them out ("Do not include grades for current item").
+     *
+     * @param int $courseid The course ID.
+     * @return array Map of course module id => list of grade item ids (int[]).
+     */
+    public static function get_own_grade_items(int $courseid): array {
+        $modinfo = get_fast_modinfo($courseid);
+        $result  = [];
+
+        foreach (self::load_grade_items($courseid) as $item) {
+            if ($item->itemtype !== 'mod') {
+                continue;
+            }
+            $cm = $modinfo->get_instances_of((string) $item->itemmodule)[(int) $item->iteminstance] ?? null;
+            if ($cm !== null) {
+                $result[(int) $cm->id][] = (int) $item->id;
+            }
+        }
+
+        return $result;
+    }
+
+    /**
+     * Loads every grade item of the course, in gradebook order, with its category's name.
+     *
+     * @param int $courseid The course ID.
+     * @return \stdClass[] Records with id, itemtype, itemname, itemmodule, iteminstance and catname.
+     */
+    private static function load_grade_items(int $courseid): array {
         global $DB;
 
-        $sql = "SELECT gi.id, gi.itemtype, gi.itemname, gi.itemmodule,
-                       gi.iteminstance, gi.itemnumber,
+        $sql = "SELECT gi.id, gi.itemtype, gi.itemname, gi.itemmodule, gi.iteminstance,
                        gc.fullname AS catname
                   FROM {grade_items} gi
              LEFT JOIN {grade_categories} gc
                     ON gi.itemtype = 'category' AND gc.id = gi.iteminstance
                  WHERE gi.courseid = :courseid
-                   AND gi.itemnumber = 0
-              ORDER BY gi.sortorder";
+              ORDER BY gi.sortorder, gi.id";
 
-        $items   = $DB->get_records_sql($sql, ['courseid' => $courseid]);
-        $modinfo = get_fast_modinfo($courseid);
-        $context = \context_course::instance($courseid);
-        $result  = [];
+        return $DB->get_records_sql($sql, ['courseid' => $courseid]);
+    }
 
-        foreach ($items as $item) {
-            switch ($item->itemtype) {
-                case 'course':
-                    $name = get_string('gradetotalcourse', 'report_unlocker');
-                    break;
-
-                case 'category':
-                    $name = $item->catname
-                        ?: get_string('gradecategory', 'report_unlocker') . ' #' . $item->id;
-                    break;
-
-                case 'mod':
-                    if (!empty($item->itemname)) {
-                        $name = $item->itemname;
-                    } else {
-                        // Resolve the CM whose instance matches this grade item.
-                        $name = null;
-                        foreach ($modinfo->cms as $cm) {
-                            if ($cm->modname === $item->itemmodule && (int) $cm->instance === (int) $item->iteminstance) {
-                                $name = $cm->name;
-                                break;
-                            }
-                        }
-                        $component = 'mod_' . $item->itemmodule;
-                        $modulename = get_string_manager()->string_exists('modulename', $component)
-                            ? get_string('modulename', $component)
-                            : (string) $item->itemmodule;
-                        $name = $name ?? ($modulename . ' #' . $item->iteminstance);
-                    }
-                    break;
-
-                default:
-                    $name = $item->itemname ?: null;
-                    break;
-            }
-
-            if ($name !== null) {
-                $result[$item->id] = text::plain_string($name, $context);
-            }
-        }
-
-        return $result;
+    /**
+     * Names an activity grade item whose activity is not found after its module type.
+     *
+     * @param \stdClass $item The grade item record.
+     * @return string
+     */
+    private static function module_label(\stdClass $item): string {
+        $component = 'mod_' . $item->itemmodule;
+        $modulename = get_string_manager()->string_exists('modulename', $component)
+            ? get_string('modulename', $component)
+            : (string) $item->itemmodule;
+        return $modulename . ' #' . $item->iteminstance;
     }
 
     /**

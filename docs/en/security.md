@@ -31,8 +31,9 @@ sent: the AI sees a placeholder, cannot change that value, and the stored value 
 kept. The assistant panel tells the teacher what is sent. It generates a preview and applies
 nothing without explicit confirmation. The AI's reply is treated as untrusted: each proposed
 change is checked on the server, both before the preview and again before it is written. Ids
-must be items of the course, grade ranges must lie between 0 and 100 with the minimum below the
-maximum, and a change that would leave a restriction unreadable by Moodle is dropped. If the
+must be items of the course, an activity cannot be made to depend on its own completion or on a
+grade in itself, grade ranges must lie between 0 and 100 with the minimum below the maximum, and
+a change that would leave a restriction unreadable by Moodle is dropped. If the
 restrictions changed after the preview was made, nothing is applied and the teacher is asked to
 run the assistant again.
 

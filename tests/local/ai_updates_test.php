@@ -135,4 +135,38 @@ final class ai_updates_test extends \advanced_testcase {
         $cond = ['index' => 0, 'type' => 'group', 'data' => ['type' => 'group', 'id' => (int) $group->id]];
         $this->assertSame([], $validator->clean($cond, ['id' => (int) $foreign->id]));
     }
+
+    /**
+     * A grade condition on an activity cannot be moved to one of that activity's own grade items;
+     * the same item is accepted for another activity and for a section.
+     */
+    public function test_grade_item_of_the_restricted_activity_is_dropped(): void {
+        $lists     = ['gradeitems' => [7 => 'Quiz', 8 => 'Workshop (assessment)']] + self::LISTS;
+        $validator = new ai_updates($lists, [9 => [6, 8]]);
+        $cond      = ['index' => 0, 'type' => 'grade', 'data' => ['type' => 'grade', 'id' => 7]];
+
+        $this->assertSame(['min' => 50.0], $validator->clean($cond, ['id' => 8, 'min' => 50], 9));
+        $this->assertSame(['id' => 8], $validator->clean($cond, ['id' => 8], 4));
+        $this->assertSame(['id' => 8], $validator->clean($cond, ['id' => 8]));
+    }
+
+    /**
+     * The validator for a course knows the grade items of each of its activities, the course
+     * total among the items a condition may use.
+     */
+    public function test_for_course_knows_each_activity_grade_items(): void {
+        global $CFG;
+        require_once($CFG->libdir . '/gradelib.php');
+        $this->resetAfterTest();
+        $course = $this->getDataGenerator()->create_course();
+        $assign = $this->getDataGenerator()->create_module('assign', ['course' => $course->id]);
+        $own    = \grade_item::fetch(['courseid' => $course->id, 'itemmodule' => 'assign', 'iteminstance' => $assign->id]);
+        $total  = \grade_item::fetch_course_item($course->id);
+
+        $validator = ai_updates::for_course($course->id);
+        $cond = ['index' => 0, 'type' => 'grade', 'data' => ['type' => 'grade', 'id' => (int) $total->id]];
+
+        $this->assertSame([], $validator->clean($cond, ['id' => (int) $own->id], (int) $assign->cmid));
+        $this->assertSame(['id' => (int) $total->id], $validator->clean($cond, ['id' => (int) $total->id], (int) $assign->cmid));
+    }
 }
