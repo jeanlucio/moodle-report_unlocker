@@ -136,6 +136,65 @@ final class condition_writer_test extends \advanced_testcase {
     }
 
     /**
+     * Restrictions as core's restriction form stores them, saved back with the values they already hold.
+     *
+     * The form writes the JSON from JavaScript, which leaves non-ASCII letters and slashes unescaped where
+     * PHP escapes them. A grade bound is stored as an integer and comes back from the report as a float.
+     *
+     * @return array
+     */
+    public static function core_written_provider(): array {
+        return [
+            'grade bound without decimals' => [
+                '{"op":"&","c":[{"type":"grade","id":5,"min":50,"max":90}],"showc":[true]}',
+                [0 => ['id' => 5, 'min' => 50.0, 'max' => 90.0]],
+            ],
+            'profile value with an accent' => [
+                '{"op":"&","c":[{"type":"profile","sf":"department","op":"isequalto","v":"Matemática"}],' .
+                    '"showc":[true]}',
+                [0 => ['op' => 'isequalto', 'sf' => 'department', 'cf' => null, 'v' => 'Matemática']],
+            ],
+            'profile value with a slash' => [
+                '{"op":"&","c":[{"type":"profile","cf":"campus","op":"contains","v":"a/b"}],"showc":[true]}',
+                [0 => ['op' => 'contains', 'cf' => 'campus', 'sf' => null, 'v' => 'a/b']],
+            ],
+        ];
+    }
+
+    /**
+     * Saving a restriction core wrote with the values it already holds is no change, and keeps the stored text.
+     *
+     * @dataProvider core_written_provider
+     * @param string $raw The stored JSON, as core's form writes it.
+     * @param array $updates The values the report sends back.
+     */
+    public function test_core_written_json_with_same_values_is_no_change(string $raw, array $updates): void {
+        [$newjson, $changed] = condition_writer::apply_changes($raw, $updates, [], '&', [0 => true]);
+        $this->assertFalse($changed);
+        $this->assertSame($raw, $newjson);
+    }
+
+    /**
+     * Values that read alike but differ are still a change: a profile value is compared as text.
+     */
+    public function test_profile_value_compared_as_text(): void {
+        $raw = '{"op":"&","c":[{"type":"profile","sf":"idnumber","op":"isequalto","v":"1"}],"showc":[true]}';
+        [$newjson, $changed] = condition_writer::apply_changes($raw, [0 => ['v' => '01']], []);
+        $this->assertTrue($changed);
+        $this->assertSame('01', json_decode($newjson, true)['c'][0]['v']);
+    }
+
+    /**
+     * A grade bound moved by a fraction is a change, even when core stored it without decimals.
+     */
+    public function test_grade_bound_fraction_is_a_change(): void {
+        $raw = '{"op":"&","c":[{"type":"grade","id":5,"min":50}],"showc":[true]}';
+        [$newjson, $changed] = condition_writer::apply_changes($raw, [0 => ['min' => 50.5]], []);
+        $this->assertTrue($changed);
+        $this->assertSame(50.5, json_decode($newjson, true)['c'][0]['min']);
+    }
+
+    /**
      * Removing one of two conditions keeps the other.
      */
     public function test_remove_single_condition_from_two(): void {
@@ -944,6 +1003,39 @@ final class condition_writer_test extends \advanced_testcase {
         $this->assertSame((int) $changed->cmid, (int) $events[0]->objectid);
         $this->assertSame('assign', $events[0]->other['modulename']);
         $this->assertSame(\context_module::instance($changed->cmid)->id, $events[0]->contextid);
+    }
+
+    /**
+     * Saving the values a module and a section already hold, in the JSON core's form wrote, rewrites
+     * nothing and triggers no event.
+     */
+    public function test_save_core_written_json_with_same_values_writes_nothing(): void {
+        $this->resetAfterTest();
+        global $DB;
+
+        $course  = $this->getDataGenerator()->create_course(['numsections' => 1]);
+        $mod     = $this->getDataGenerator()->create_module('assign', ['course' => $course->id]);
+        $section = $DB->get_record('course_sections', ['course' => $course->id, 'section' => 1]);
+        $raw     = '{"op":"&","c":[{"type":"grade","id":5,"min":50},' .
+            '{"type":"profile","sf":"department","op":"isequalto","v":"Matemática/2"}],"showc":[true,true]}';
+        $DB->set_field('course_modules', 'availability', $raw, ['id' => $mod->cmid]);
+        $DB->set_field('course_sections', 'availability', $raw, ['id' => $section->id]);
+        $updates = [
+            0 => ['id' => 5, 'min' => 50.0],
+            1 => ['op' => 'isequalto', 'sf' => 'department', 'cf' => null, 'v' => 'Matemática/2'],
+        ];
+
+        $sink = $this->redirectEvents();
+        condition_writer::save_module($course->id, [['cmid' => $mod->cmid, 'updates' => $updates, 'removals' => []]]);
+        condition_writer::save_section($course->id, [
+            ['sectionid' => $section->id, 'updates' => $updates, 'removals' => []],
+        ]);
+        $events = $sink->get_events();
+        $sink->close();
+
+        $this->assertSame([], $events);
+        $this->assertSame($raw, $this->get_cm_availability($mod->cmid));
+        $this->assertSame($raw, $this->get_section_availability($section->id));
     }
 
     /**

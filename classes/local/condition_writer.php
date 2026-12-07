@@ -36,7 +36,8 @@ class condition_writer {
      * Applies field updates and removals to a raw availability JSON string.
      *
      * Returns the new JSON (or null if all conditions were removed) and a boolean
-     * indicating whether anything actually changed.
+     * indicating whether anything actually changed. When the content is unchanged, the
+     * original text is returned as it was stored.
      *
      * @param string|null $rawjson Original JSON.
      * @param array $updates Map of conditionindex => [field => value|null] (null = unset field).
@@ -69,6 +70,7 @@ class condition_writer {
         if (!is_array($availability) || !isset($availability['c'])) {
             return [$rawjson, false];
         }
+        $original = $availability;
 
         $newc     = [];
         $newshowc = [];
@@ -111,8 +113,42 @@ class condition_writer {
             unset($availability['show']);
         }
 
-        $newjson = json_encode($availability);
-        return [$newjson, $newjson !== $rawjson];
+        // Compare content, not text: core's restriction form writes the JSON from JavaScript, which leaves
+        // non-ASCII letters and slashes unescaped where PHP escapes them, so re-encoding an unchanged tree
+        // would rewrite it. Keeping the stored text also keeps the entry's fingerprint.
+        if (self::same_content($availability, $original)) {
+            return [$rawjson, false];
+        }
+        return [json_encode($availability), true];
+    }
+
+    /**
+     * Tells whether two decoded availability values hold the same content.
+     *
+     * Key order is ignored. Numbers compare by value, as the report sends a grade bound back as a float
+     * where the stored JSON may hold an integer; strings compare exactly, so a profile value "01" still
+     * differs from "1".
+     *
+     * @param mixed $a A decoded value.
+     * @param mixed $b The other decoded value.
+     * @return bool
+     */
+    private static function same_content(mixed $a, mixed $b): bool {
+        if (is_array($a) && is_array($b)) {
+            if (count($a) !== count($b)) {
+                return false;
+            }
+            foreach ($a as $key => $value) {
+                if (!array_key_exists($key, $b) || !self::same_content($value, $b[$key])) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        if ((is_int($a) || is_float($a)) && (is_int($b) || is_float($b))) {
+            return (float) $a === (float) $b;
+        }
+        return $a === $b;
     }
 
     /**

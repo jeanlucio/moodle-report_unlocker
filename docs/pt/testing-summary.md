@@ -1,6 +1,6 @@
 # 🧪 Testes Automatizados
 
-Unlocker inclui **214 casos de teste PHPUnit** e uma suíte Behat com **27 cenários**, executados
+Unlocker inclui **220 casos de teste PHPUnit** e uma suíte Behat com **27 cenários**, executados
 em todo push de CI na matriz completa (Moodle 4.5 → 5.x, PostgreSQL e MariaDB).
 
 ### PHPUnit — Testes Unitários e de Integração
@@ -13,17 +13,17 @@ em todo push de CI na matriz completa (Moodle 4.5 → 5.x, PostgreSQL e MariaDB)
 | `tests/form/conditions_form_test.php` | 39 |
 | `tests/local/ai_policy_test.php` | 4 |
 | `tests/local/ai_updates_test.php` | 44 |
-| `tests/local/condition_writer_test.php` | 47 |
+| `tests/local/condition_writer_test.php` | 53 |
 | `tests/local/conditions_test.php` | 47 |
 | `tests/privacy/provider_test.php` | 3 |
-| **Total** | **214** |
+| **Total** | **220** |
 
 ```bash
 vendor/bin/phpunit --testsuite report_unlocker
 ```
 
-A **cobertura de linhas** (`moodle-coverage`, PHPUnit + Xdebug) é de 71,4% no total e
-intencionalmente desigual: as classes que leem, validam e gravam restrições ficam entre 84% e
+A **cobertura de linhas** (`moodle-coverage`, PHPUnit + Xdebug) é de 77,9% no total e
+intencionalmente desigual: as classes que leem, validam e gravam restrições ficam entre 85% e
 100%, enquanto o formulário e a página do relatório são exercitados pelo Behat e a chamada ao
 provedor de IA é verificada à mão. Veja o detalhamento completo para os números por arquivo.
 
