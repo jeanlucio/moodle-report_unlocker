@@ -32,6 +32,9 @@ namespace report_unlocker\local;
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class conditions {
+    /** @var string[] PlayerHUD block methods treated as missing, as "class::method"; set only by PHPUnit. */
+    private static array $playerhudmethodshiddenfortests = [];
+
     /**
      * Returns a fingerprint of a condition's stored settings.
      *
@@ -315,11 +318,11 @@ class conditions {
     /**
      * Returns items and classes from the PlayerHUD block instance linked to the given course.
      *
-     * Locates the first PlayerHUD block whose parent context is the course context.
-     * If no block is found, both lists are empty. Every item is listed, as the restriction form of
-     * availability_playerhud lists them: a disabled item still counts for a student who holds it, so a
-     * restriction on it still works. Its name carries a "(disabled)" mark, since the block no longer
-     * awards it.
+     * Locates the first PlayerHUD block whose parent context is the course context and reads it
+     * through the block's API. If no block is found, both lists are empty. Every item is listed, as
+     * the restriction form of availability_playerhud lists them: a disabled item still counts for a
+     * student who holds it, so a restriction on it still works. Its name carries a "(disabled)" mark,
+     * since the block no longer awards it.
      *
      * @param int $courseid The course ID.
      * @return array Associative array with keys 'items' ([id => name]) and 'classes' ([id => name]),
@@ -342,31 +345,55 @@ class conditions {
         }
 
         $blockid = (int) $block->id;
+        $items = \block_playerhud\local\external_items::class;
+        $game = \block_playerhud\game::class;
 
-        $itemrows = $DB->get_records(
-            'block_playerhud_items',
-            ['blockinstanceid' => $blockid],
-            'name',
-            'id, name, enabled'
-        );
-        $items = [];
-        foreach ($itemrows as $item) {
-            $name = text::plain_string($item->name, $context);
-            $items[$item->id] = $item->enabled ? $name : get_string('playerhuditemdisabled', 'report_unlocker', $name);
+        // The block is not a declared dependency: it is read only through its API, and a block older than the API
+        // (v1.11.0) lists nothing, as a course without the block does.
+        if (!self::playerhud_has($items, 'get_names') || !self::playerhud_has($game, 'get_class_names')) {
+            return ['items' => [], 'classes' => []];
         }
 
-        $classrows = $DB->get_records(
-            'block_playerhud_classes',
-            ['blockinstanceid' => $blockid],
-            'name',
-            'id, name'
-        );
-        $classes = [];
-        foreach ($classrows as $cls) {
-            $classes[$cls->id] = text::plain_string($cls->name, $context);
+        $names = $items::get_names($blockid);
+        // A block older than get_enabled_names() (v1.12.0) marks nothing.
+        $enabled = self::playerhud_has($items, 'get_enabled_names') ? $items::get_enabled_names($blockid) : $names;
+        $itemlist = [];
+        foreach ($names as $id => $name) {
+            $name = text::plain_string($name, $context);
+            $itemlist[$id] = isset($enabled[$id]) ? $name : get_string('playerhuditemdisabled', 'report_unlocker', $name);
         }
 
-        return ['items' => $items, 'classes' => $classes];
+        $classlist = [];
+        foreach ($game::get_class_names($blockid) as $id => $name) {
+            $classlist[$id] = text::plain_string($name, $context);
+        }
+
+        return ['items' => $itemlist, 'classes' => $classlist];
+    }
+
+    /**
+     * Whether the installed PlayerHUD block offers a method of its API.
+     *
+     * @param string $class Block class name.
+     * @param string $method Method name.
+     * @return bool
+     */
+    private static function playerhud_has(string $class, string $method): bool {
+        return !in_array($class . '::' . $method, self::$playerhudmethodshiddenfortests, true)
+            && method_exists($class, $method);
+    }
+
+    /**
+     * Makes PlayerHUD block methods look missing, so that a test can cover an older block.
+     *
+     * @param string[] $methods Methods as "class::method"; an empty list restores the normal check.
+     * @throws \coding_exception When called outside PHPUnit.
+     */
+    public static function hide_playerhud_methods_for_tests(array $methods): void {
+        if (!defined('PHPUNIT_TEST') || !PHPUNIT_TEST) {
+            throw new \coding_exception('hide_playerhud_methods_for_tests() is for PHPUnit only.');
+        }
+        self::$playerhudmethodshiddenfortests = $methods;
     }
 
     /**

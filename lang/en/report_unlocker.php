@@ -85,7 +85,6 @@ $string['entryop_suffix'] = 'of the following:';
 $string['error_aipolicy'] = 'You have not accepted this site\'s AI usage policy yet. Reload the page and accept it to use the AI features.';
 $string['error_completionself'] = 'An activity cannot depend on its own completion. Choose another activity or remove this restriction.';
 $string['error_gradeself'] = 'An activity cannot require a grade in itself: no student could open it to earn that grade. Choose another grade item or remove this restriction.';
-$string['filter'] = 'Filter';
 $string['filterbysection'] = 'Filter by section';
 $string['filterbytype'] = 'Filter by type';
 $string['gradeitemnotfound'] = 'Grade item not found (#{$a})';

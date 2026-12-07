@@ -85,7 +85,6 @@ $string['entryop_suffix'] = 'do seguinte:';
 $string['error_aipolicy'] = 'Você ainda não aceitou a política de uso de IA deste site. Recarregue a página e aceite-a para usar os recursos de IA.';
 $string['error_completionself'] = 'Uma atividade não pode depender da própria conclusão. Escolha outra atividade ou remova esta restrição.';
 $string['error_gradeself'] = 'Uma atividade não pode exigir uma nota nela mesma: nenhum estudante conseguiria abri-la para obter essa nota. Escolha outro item de nota ou remova esta restrição.';
-$string['filter'] = 'Filtrar';
 $string['filterbysection'] = 'Filtrar por seção';
 $string['filterbytype'] = 'Filtrar por tipo';
 $string['gradeitemnotfound'] = 'Item de nota não encontrado (#{$a})';

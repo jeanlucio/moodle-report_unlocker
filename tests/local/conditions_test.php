@@ -823,10 +823,12 @@ final class conditions_test extends \advanced_testcase {
     }
 
     /**
-     * Every PlayerHUD item is listed, as the restriction form of availability_playerhud lists them,
-     * and a disabled one is marked: a restriction on it still counts what a student holds.
+     * Creates a course with a PlayerHUD block holding the items Shield and Sword, Sword disabled, and the
+     * class Mage.
+     *
+     * @return int[] Course ID, Shield ID, Sword ID and Mage ID.
      */
-    public function test_playerhud_items_include_disabled_ones(): void {
+    private function create_playerhud_course(): array {
         global $DB;
         if (\core_component::get_component_directory('block_playerhud') === null) {
             $this->markTestSkipped('block_playerhud is not installed.');
@@ -842,20 +844,75 @@ final class conditions_test extends \advanced_testcase {
             'required_class_id' => '0', 'secret' => 0, 'tradable' => 1,
             'timecreated' => time(), 'timemodified' => time(),
         ]);
-        $sword = $item('Sword');
         $shield = $item('Shield');
+        $sword = $item('Sword');
         $this->assertTrue(\block_playerhud\controller\items::toggle_item($sword, (int) $block->id));
         $classid = (int) $DB->insert_record('block_playerhud_classes', (object) [
             'blockinstanceid' => $block->id, 'name' => 'Mage', 'base_hp' => 100,
             'timecreated' => time(), 'timemodified' => time(),
         ]);
+        return [(int) $course->id, $shield, $sword, $classid];
+    }
 
-        $data = conditions::get_playerhud_data((int) $course->id);
+    /**
+     * Reads the PlayerHUD lists with some block methods made to look missing.
+     *
+     * @param int $courseid Course ID.
+     * @param string[] $hidden Methods to hide, as "class::method".
+     * @return array The lists from conditions::get_playerhud_data().
+     */
+    private function playerhud_data_without(int $courseid, array $hidden): array {
+        conditions::hide_playerhud_methods_for_tests($hidden);
+        try {
+            return conditions::get_playerhud_data($courseid);
+        } finally {
+            conditions::hide_playerhud_methods_for_tests([]);
+        }
+    }
+
+    /**
+     * Every PlayerHUD item is listed, as the restriction form of availability_playerhud lists them,
+     * and a disabled one is marked: a restriction on it still counts what a student holds.
+     */
+    public function test_playerhud_items_include_disabled_ones(): void {
+        [$courseid, $shield, $sword, $classid] = $this->create_playerhud_course();
+
+        $data = conditions::get_playerhud_data($courseid);
 
         $this->assertSame([
             $shield => 'Shield',
             $sword => get_string('playerhuditemdisabled', 'report_unlocker', 'Sword'),
         ], $data['items']);
         $this->assertSame([$classid => 'Mage'], $data['classes']);
+    }
+
+    /**
+     * A block older than get_enabled_names() lists every item without a mark.
+     */
+    public function test_playerhud_block_without_enabled_names_marks_nothing(): void {
+        [$courseid, $shield, $sword, $classid] = $this->create_playerhud_course();
+
+        $data = $this->playerhud_data_without($courseid, [
+            \block_playerhud\local\external_items::class . '::get_enabled_names',
+        ]);
+
+        $this->assertSame([$shield => 'Shield', $sword => 'Sword'], $data['items']);
+        $this->assertSame([$classid => 'Mage'], $data['classes']);
+    }
+
+    /**
+     * A block older than its API lists nothing, as a course without the block does, instead of
+     * reading the block's tables.
+     */
+    public function test_playerhud_block_without_api_lists_nothing(): void {
+        [$courseid] = $this->create_playerhud_course();
+        $empty = ['items' => [], 'classes' => []];
+
+        $this->assertSame($empty, $this->playerhud_data_without($courseid, [
+            \block_playerhud\local\external_items::class . '::get_names',
+        ]));
+        $this->assertSame($empty, $this->playerhud_data_without($courseid, [
+            \block_playerhud\game::class . '::get_class_names',
+        ]));
     }
 }
