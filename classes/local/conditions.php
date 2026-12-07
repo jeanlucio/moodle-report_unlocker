@@ -316,7 +316,10 @@ class conditions {
      * Returns items and classes from the PlayerHUD block instance linked to the given course.
      *
      * Locates the first PlayerHUD block whose parent context is the course context.
-     * If no block is found, both lists are empty. Only enabled items are included.
+     * If no block is found, both lists are empty. Every item is listed, as the restriction form of
+     * availability_playerhud lists them: a disabled item still counts for a student who holds it, so a
+     * restriction on it still works. Its name carries a "(disabled)" mark, since the block no longer
+     * awards it.
      *
      * @param int $courseid The course ID.
      * @return array Associative array with keys 'items' ([id => name]) and 'classes' ([id => name]),
@@ -342,13 +345,14 @@ class conditions {
 
         $itemrows = $DB->get_records(
             'block_playerhud_items',
-            ['blockinstanceid' => $blockid, 'enabled' => 1],
+            ['blockinstanceid' => $blockid],
             'name',
-            'id, name'
+            'id, name, enabled'
         );
         $items = [];
         foreach ($itemrows as $item) {
-            $items[$item->id] = text::plain_string($item->name, $context);
+            $name = text::plain_string($item->name, $context);
+            $items[$item->id] = $item->enabled ? $name : get_string('playerhuditemdisabled', 'report_unlocker', $name);
         }
 
         $classrows = $DB->get_records(

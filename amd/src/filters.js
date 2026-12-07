@@ -28,6 +28,7 @@
 
 import ModalSaveCancel from 'core/modal_save_cancel';
 import ModalEvents from 'core/modal_events';
+import Notification from 'core/notification';
 import {get_string as getString} from 'core/str';
 
 const DEBOUNCE_MS = 400;
@@ -150,7 +151,7 @@ export const init = () => {
                     });
                     modal.show();
                 } catch (e) {
-                    window.console.error(e);
+                    Notification.exception(e);
                 }
             })();
         });

@@ -821,4 +821,41 @@ final class conditions_test extends \advanced_testcase {
         $this->assertSame($ids('assign', (int) $assign->id), $own[(int) $assign->cmid]);
         $this->assertCount(2, $own);
     }
+
+    /**
+     * Every PlayerHUD item is listed, as the restriction form of availability_playerhud lists them,
+     * and a disabled one is marked: a restriction on it still counts what a student holds.
+     */
+    public function test_playerhud_items_include_disabled_ones(): void {
+        global $DB;
+        if (\core_component::get_component_directory('block_playerhud') === null) {
+            $this->markTestSkipped('block_playerhud is not installed.');
+        }
+        $this->resetAfterTest();
+        $course = $this->getDataGenerator()->create_course();
+        $block = $this->getDataGenerator()->create_block('playerhud', [
+            'parentcontextid' => \context_course::instance($course->id)->id,
+        ]);
+        // The columns the item form of the block writes (block_playerhud\output\manage\tab_items).
+        $item = fn(string $name): int => (int) $DB->insert_record('block_playerhud_items', (object) [
+            'blockinstanceid' => $block->id, 'name' => $name, 'xp' => 0, 'enabled' => 1,
+            'required_class_id' => '0', 'secret' => 0, 'tradable' => 1,
+            'timecreated' => time(), 'timemodified' => time(),
+        ]);
+        $sword = $item('Sword');
+        $shield = $item('Shield');
+        $this->assertTrue(\block_playerhud\controller\items::toggle_item($sword, (int) $block->id));
+        $classid = (int) $DB->insert_record('block_playerhud_classes', (object) [
+            'blockinstanceid' => $block->id, 'name' => 'Mage', 'base_hp' => 100,
+            'timecreated' => time(), 'timemodified' => time(),
+        ]);
+
+        $data = conditions::get_playerhud_data((int) $course->id);
+
+        $this->assertSame([
+            $shield => 'Shield',
+            $sword => get_string('playerhuditemdisabled', 'report_unlocker', 'Sword'),
+        ], $data['items']);
+        $this->assertSame([$classid => 'Mage'], $data['classes']);
+    }
 }

@@ -178,7 +178,8 @@ final class conditions_form_test extends \advanced_testcase {
 
     /**
      * Stored values that the lists do not offer: the "previous activity" of a completion condition,
-     * and a grade item, group, grouping and custom profile field that were deleted.
+     * and a grade item, group, grouping, custom profile field, PlayerHUD item and PlayerHUD class that
+     * were deleted.
      *
      * @return array Data sets of [condition, select name suffix, stored select value, option label].
      */
@@ -203,6 +204,14 @@ final class conditions_form_test extends \advanced_testcase {
             'deleted custom profile field' => [
                 ['type' => 'profile', 'cf' => 'gonefield', 'op' => 'isequalto', 'v' => 'x'],
                 '_profile_field', 'cf:gonefield', ['profilefieldnotfound', 'report_unlocker', 'gonefield'],
+            ],
+            'deleted PlayerHUD item' => [
+                ['type' => 'playerhud', 'subtype' => 'item', 'itemid' => 666666, 'itemqty' => 1, 'itemop' => '>='],
+                '_ph_itemid', 666666, ['playerhuditemnotfound', 'report_unlocker', 666666],
+            ],
+            'deleted PlayerHUD class' => [
+                ['type' => 'playerhud', 'subtype' => 'class', 'classid' => 555555],
+                '_ph_classid', 555555, ['playerhudclassnotfound', 'report_unlocker', 555555],
             ],
         ];
     }

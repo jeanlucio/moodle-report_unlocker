@@ -975,7 +975,7 @@ class conditions_form extends moodleform {
 
                 if (!empty($data['itemid']) && !isset($itemopts[$data['itemid']])) {
                     $itemopts[$data['itemid']] = get_string(
-                        'activitynotfound',
+                        'playerhuditemnotfound',
                         'report_unlocker',
                         $data['itemid']
                     );
@@ -1022,7 +1022,7 @@ class conditions_form extends moodleform {
 
                 if (!empty($data['classid']) && !isset($classopts[$data['classid']])) {
                     $classopts[$data['classid']] = get_string(
-                        'activitynotfound',
+                        'playerhudclassnotfound',
                         'report_unlocker',
                         $data['classid']
                     );

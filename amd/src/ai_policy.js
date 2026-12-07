@@ -27,6 +27,7 @@
 
 import Config from 'core/config';
 import ModalEvents from 'core/modal_events';
+import {getString} from 'core/str';
 
 /** @var {number} How many times the server is asked whether it has recorded the answer. */
 const SERVER_CHECKS = 10;
@@ -82,6 +83,7 @@ export const init = (accepted) => {
  * Makes sure the policy is accepted, showing the dialogue of the core when it is not.
  *
  * @returns {Promise<boolean>} True when the policy is accepted, false when the user closed the dialogue without it.
+ * @throws {Error} When the user accepted but the server never confirmed it, so the request would be refused.
  */
 export const ensure = async() => {
     if (agreed) {
@@ -110,6 +112,12 @@ export const ensure = async() => {
             resolve(Boolean(await Policy.getPolicyStatus(Config.userId)));
         });
     });
-    agreed = accepted && await serverRecorded();
-    return agreed;
+    if (!accepted) {
+        return false;
+    }
+    agreed = await serverRecorded();
+    if (!agreed) {
+        throw new Error(await getString('ai_policy_notrecorded', 'report_unlocker'));
+    }
+    return true;
 };
