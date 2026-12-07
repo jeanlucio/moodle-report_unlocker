@@ -36,6 +36,7 @@ $string['ai_col_condtype'] = 'Type';
 $string['ai_col_newvalue'] = 'New value';
 $string['ai_col_section'] = 'Section';
 $string['ai_confirm'] = 'Apply changes';
+$string['ai_disabledincourse'] = 'The AI tools are turned off in this course.';
 $string['ai_empty_message'] = 'Please enter a message before sending.';
 $string['ai_input_placeholder'] = 'Describe the changes you want to make to the restrictions...';
 $string['ai_invalid_changes'] = 'Invalid change data received.';

@@ -1,6 +1,6 @@
 # 🧪 Automated Tests
 
-Unlocker ships with **201 PHPUnit test cases** and a **25-scenario Behat suite**, run on every
+Unlocker ships with **203 PHPUnit test cases** and a **25-scenario Behat suite**, run on every
 CI push across the full matrix (Moodle 4.5 → 5.x, PostgreSQL & MariaDB).
 
 ### PHPUnit — Unit & Integration Tests
@@ -8,6 +8,7 @@ CI push across the full matrix (Moodle 4.5 → 5.x, PostgreSQL & MariaDB).
 | Test file | Cases |
 |-----------|------:|
 | `tests/ai/assistant_test.php` | 20 |
+| `tests/ai/service_test.php` | 2 |
 | `tests/external/ai_apply_test.php` | 8 |
 | `tests/form/conditions_form_test.php` | 35 |
 | `tests/local/ai_policy_test.php` | 4 |
@@ -15,14 +16,14 @@ CI push across the full matrix (Moodle 4.5 → 5.x, PostgreSQL & MariaDB).
 | `tests/local/condition_writer_test.php` | 47 |
 | `tests/local/conditions_test.php` | 42 |
 | `tests/privacy/provider_test.php` | 3 |
-| **Total** | **201** |
+| **Total** | **203** |
 
 ```bash
 vendor/bin/phpunit --testsuite report_unlocker
 ```
 
-**Line coverage** (`moodle-coverage`, PHPUnit + Xdebug) is 54.9% overall and uneven by design:
-the classes that read, validate and save restrictions are between 75% and 100%, while the report
+**Line coverage** (`moodle-coverage`, PHPUnit + Xdebug) is 71.4% overall and uneven by design:
+the classes that read, validate and save restrictions are between 84% and 100%, while the report
 form and page are exercised by Behat and the call to the AI provider is verified by hand. See the
 full breakdown for the per-file figures.
 

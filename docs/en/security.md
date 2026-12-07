@@ -19,7 +19,9 @@
 The optional AI assistant only activates once either Moodle's own `core_ai` (4.5+) or the
 [AI Hub](https://moodle.org/plugins/local_aihub) plugin is configured with a provider key.
 Before the first request, the teacher must accept the site's AI usage policy (Moodle's own
-policy dialogue), and the server refuses requests from anyone who has not.
+policy dialogue), and the server refuses requests from anyone who has not. A course (or
+activity) whose "Enable AI tools" setting is off (Moodle 5.1+) is not offered the assistant,
+and the server sends nothing from it to any source, the AI Hub included.
 
 What is sent to the AI provider: the teacher's request and the course's restrictions — activity
 and section names, and each restriction's settings (dates, group and grouping IDs, grade

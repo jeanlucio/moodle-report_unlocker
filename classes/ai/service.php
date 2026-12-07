@@ -33,26 +33,55 @@ namespace report_unlocker\ai;
  * fallback, so a site with core_ai configured works without the hub installed. The
  * AI button in the UI is hidden when has_ai() returns false.
  *
+ * A course (or activity) that has the AI tools turned off is not sent to any source, the
+ * hub included: the switch says whether the course accepts AI tools, whoever provides them.
+ *
  * @package    report_unlocker
  * @copyright  2026 Jean Lúcio
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class service {
     /**
-     * Returns true when at least one AI provider is available.
-     *
-     * local_aihub is a site-wide BYOK service with no per-course scoping of its own, so
-     * only the core_ai path needs the caller's context to honour a course/module-level
-     * "Enable AI tools" override.
+     * Returns true when the AI tools are allowed in the context and at least one AI provider is available.
      *
      * @param \context $context Context the AI feature is being offered in.
      * @return bool
      */
     public static function has_ai(\context $context): bool {
+        if (!self::enabled_in_context($context)) {
+            return false;
+        }
         if (class_exists(\local_aihub\ai::class) && \local_aihub\ai::is_available()) {
             return true;
         }
-        return self::has_core_ai($context);
+        return self::has_core_ai();
+    }
+
+    /**
+     * Tells whether the course (or the activity) of a context has the AI tools turned on.
+     *
+     * The switch is a setting of the course from Moodle 5.1, read through core_ai. Where core_ai or the
+     * method that reads it does not exist (Moodle 4.5), nothing turns the tools off and the answer is yes.
+     *
+     * @param \context $context Context the AI feature is being offered or used in.
+     * @return bool
+     */
+    public static function enabled_in_context(\context $context): bool {
+        if (
+            !class_exists(\core_ai\manager::class)
+            || !class_exists(\core_ai\aiactions\generate_text::class)
+        ) {
+            return true;
+        }
+        try {
+            $manager = \core\di::get(\core_ai\manager::class);
+        } catch (\Throwable $e) {
+            return true;
+        }
+        if (!method_exists($manager, 'is_action_enabled_in_context')) {
+            return true;
+        }
+        return (bool) $manager->is_action_enabled_in_context($context, \core_ai\aiactions\generate_text::class);
     }
 
     /**
@@ -66,10 +95,15 @@ class service {
      * @param string $description Short label of what is being generated, for the hub usage log.
      * @param \context $context Context the request is being made in.
      * @return array Result with keys: success (bool), data (string), message (string), provider (string).
+     * @throws \moodle_exception When the AI tools are turned off in the context.
      */
     public static function send(string $prompt, string $description, \context $context): array {
         global $USER;
 
+        // Checked here as well as before the button is shown: the web service can be called directly.
+        if (!self::enabled_in_context($context)) {
+            throw new \moodle_exception('ai_disabledincourse', 'report_unlocker');
+        }
         \report_unlocker\local\ai_policy::require_agreed((int) $USER->id);
 
         $lasterror = ['success' => false, 'message' => '', 'data' => '', 'provider' => ''];
@@ -85,7 +119,7 @@ class service {
             }
         }
 
-        if (self::has_core_ai($context)) {
+        if (self::has_core_ai()) {
             $result = self::call_core_ai($prompt, $context);
             if ($result['success'] || !empty($result['message'])) {
                 return $result;
@@ -97,16 +131,14 @@ class service {
 
     /**
      * Returns true when the Moodle core_ai subsystem has at least one provider configured
-     * and enabled for text generation, and, on Moodle versions that support it, AI tools
-     * are not disabled for this context.
+     * and enabled for text generation.
      *
      * Compatible with Moodle 4.5+ — the manager is retrieved via the dependency
      * container, which injects the dependencies for the running version.
      *
-     * @param \context $context Context the AI feature is being offered/used in.
      * @return bool
      */
-    private static function has_core_ai(\context $context): bool {
+    private static function has_core_ai(): bool {
         if (
             !class_exists(\core_ai\manager::class)
             || !class_exists(\core_ai\aiactions\generate_text::class)
@@ -118,39 +150,10 @@ class service {
             $actionclass = \core_ai\aiactions\generate_text::class;
             $manager = \core\di::get(\core_ai\manager::class);
             $providers = $manager->get_providers_for_actions([$actionclass], true);
-            if (empty($providers[$actionclass])) {
-                return false;
-            }
-            return self::action_enabled_in_context($manager, $context, $actionclass);
+            return !empty($providers[$actionclass]);
         } catch (\Throwable $e) {
             return false;
         }
-    }
-
-    /**
-     * Checks the per-course/per-module "Enable AI tools" override, when the running Moodle
-     * version supports it.
-     *
-     * core_ai\manager::is_action_enabled_in_context() was added to Moodle core after 4.5
-     * (course.enableaitools / course_modules.enableaitools do not exist on 4.5, so the method
-     * itself is undefined there). This plugin supports 4.5+5.x, so the check is skipped —
-     * never blocking — on versions where the method does not exist, exactly like every other
-     * class_exists()/method_exists() guarded integration in this codebase.
-     *
-     * @param \core_ai\manager $manager The AI manager instance.
-     * @param \context $context Context the request is being made in.
-     * @param string $actionclass Fully qualified AI action class name.
-     * @return bool
-     */
-    private static function action_enabled_in_context(
-        \core_ai\manager $manager,
-        \context $context,
-        string $actionclass
-    ): bool {
-        if (!method_exists($manager, 'is_action_enabled_in_context')) {
-            return true;
-        }
-        return $manager->is_action_enabled_in_context($context, $actionclass);
     }
 
     /**
@@ -168,7 +171,7 @@ class service {
             $manager = \core\di::get(\core_ai\manager::class);
             $providers = $manager->get_providers_for_actions([$actionclass], true);
 
-            if (empty($providers[$actionclass]) || !self::action_enabled_in_context($manager, $context, $actionclass)) {
+            if (empty($providers[$actionclass])) {
                 return ['success' => false, 'message' => '', 'data' => '', 'provider' => ''];
             }
 
