@@ -25,7 +25,7 @@ O assistente IA opcional só é ativado quando o `core_ai` do próprio Moodle (4
 [AI Hub](https://moodle.org/plugins/local_aihub) está configurado com uma chave de provedor.
 Antes do primeiro pedido, o professor precisa aceitar a política de uso de IA do site (o
 diálogo do próprio Moodle), e o servidor recusa pedidos de quem não aceitou. Um curso (ou
-atividade) com a opção "Ativar ferramentas de IA" desligada (Moodle 5.1+) não recebe o
+atividade) com a opção "Permitir ferramentas de IA para este curso" desligada (Moodle 5.1+) não recebe o
 assistente, e o servidor não envia nada dele a fonte nenhuma, o AI Hub incluído.
 
 O que é enviado ao provedor de IA: o pedido do professor e as restrições do curso — nomes de
