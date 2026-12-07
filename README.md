@@ -23,7 +23,7 @@ restriction types plus PlayerHUD — instead of opening each activity's settings
 
 📚 **[Full documentation](https://jeanlucio.github.io/moodle-report_unlocker/)** — features,
 screenshots, the restriction type reference, integrations, the full test suite (214 PHPUnit
-cases + a 25-scenario Behat suite) with coverage, and security details.
+cases + a 27-scenario Behat suite) with coverage, and security details.
 
 ### 📦 Requirements
 
@@ -71,7 +71,7 @@ por uma.
 
 📚 **[Documentação completa](https://jeanlucio.github.io/moodle-report_unlocker/pt.html)** —
 funcionalidades, capturas de tela, referência de tipos de restrição, integrações, a suíte
-completa de testes (214 casos PHPUnit + suíte Behat com 25 cenários) com cobertura, e detalhes
+completa de testes (214 casos PHPUnit + suíte Behat com 27 cenários) com cobertura, e detalhes
 de segurança.
 
 ### 📦 Requisitos

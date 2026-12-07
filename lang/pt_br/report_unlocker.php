@@ -127,6 +127,7 @@ $string['profilecustomfields'] = 'Campos de perfil personalizados';
 $string['profilefieldnotfound'] = 'Campo de perfil não encontrado ({$a})';
 $string['profilestandardfields'] = 'Campos padrão do estudante';
 $string['profilevalue'] = 'Valor';
+$string['removeallnoneeditable'] = 'Nenhuma das restrições visíveis pode ser removida: você não pode alterar essas atividades ou seções.';
 $string['removeallvisible'] = 'Excluir todas as visíveis';
 $string['removeallvisibleconfirm'] = 'Marcar {count} restrição(ões) visível(is) para remoção e salvar todas as alterações?';
 $string['removecondition'] = 'Remover esta restrição';

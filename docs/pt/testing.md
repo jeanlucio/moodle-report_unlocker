@@ -1,6 +1,6 @@
 # 🧪 Testes Automatizados
 
-Unlocker inclui **214 casos de teste PHPUnit** e uma suíte Behat com **25 cenários**, executados
+Unlocker inclui **214 casos de teste PHPUnit** e uma suíte Behat com **27 cenários**, executados
 em todo push de CI na matriz completa (Moodle 4.5 → 5.x, PostgreSQL e MariaDB).
 
 ### PHPUnit — Testes Unitários e de Integração
@@ -68,8 +68,8 @@ formulários de edição inline e o modal de confirmação de remoção em massa
 | `display.feature` | 5 | Mensagem de curso vazio; listagem de atividades com condições de data renderizadas como texto legível; presença dos controles de filtro na página |
 | `edit.feature` | 4 | Salvar sem alterações é um no-op; remoção de condição individual e seletiva entre várias atividades; condições em nível de seção são editáveis da mesma forma que as de módulo |
 | `filters.feature` | 8 | Filtros de seção, tipo de restrição e busca por nome funcionam individualmente e combinados; mensagem sem resultados; o controle Limpar filtros reseta todos os filtros de uma vez |
-| `remove_all.feature` | 5 | O modal de confirmação de remoção em massa mostra a contagem correta de condições para o filtro ativo; confirmar remove apenas o conjunto filtrado; cancelar preserva todas as condições |
-| **Total** | **25** | |
+| `remove_all.feature` | 7 | O modal de confirmação de remoção em massa mostra a contagem correta de condições para o filtro ativo; confirmar remove apenas o conjunto filtrado; cancelar preserva todas as condições; restrições que o professor não pode alterar ficam fora da contagem e são mantidas, e um aviso substitui o modal quando nenhuma pode ser removida |
+| **Total** | **27** | |
 
 ```bash
 php admin/tool/behat/cli/init.php

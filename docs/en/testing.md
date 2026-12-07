@@ -1,6 +1,6 @@
 # 🧪 Automated Tests
 
-Unlocker ships with **214 PHPUnit test cases** and a **25-scenario Behat suite**, run on every
+Unlocker ships with **214 PHPUnit test cases** and a **27-scenario Behat suite**, run on every
 CI push across the full matrix (Moodle 4.5 → 5.x, PostgreSQL & MariaDB).
 
 ### PHPUnit — Unit & Integration Tests
@@ -67,8 +67,8 @@ bulk-removal confirmation modal.
 | `display.feature` | 5 | Empty-course message; activity listing with date conditions rendered as human-readable text; filter controls are present on the page |
 | `edit.feature` | 4 | Saving with no changes is a no-op; single and selective condition removal across several activities; section-level conditions are editable the same way as module-level ones |
 | `filters.feature` | 8 | Section, restriction-type, and name-search filters work independently and combined; the no-results message; the Clear filters control resets every filter at once |
-| `remove_all.feature` | 5 | The bulk-removal confirmation modal shows the correct condition count for the active filter; confirming removes only the filtered set; cancelling leaves every condition intact |
-| **Total** | **25** | |
+| `remove_all.feature` | 7 | The bulk-removal confirmation modal shows the correct condition count for the active filter; confirming removes only the filtered set; cancelling leaves every condition intact; restrictions the teacher may not change are left out of the count and kept, and a notice replaces the modal when none can be removed |
+| **Total** | **27** | |
 
 ```bash
 php admin/tool/behat/cli/init.php

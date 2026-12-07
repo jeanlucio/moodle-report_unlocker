@@ -35,6 +35,7 @@
         "str_filterbysection": "Filter by section",
         "str_filterbytype": "Filter by type",
         "str_nodateconditions_filtered": "No access restrictions match the current filter.",
+        "str_removeallnoneeditable": "None of the visible restrictions can be removed: you may not change these activities or sections.",
         "str_removeallvisible": "Remove all visible",
         "str_removeallvisibleconfirm": "Mark {count} visible restriction(s) for removal and save all changes?",
         "str_search": "Search",
@@ -94,7 +95,8 @@
                     id="unlocker-remove-all"
                     class="btn btn-outline-danger btn-sm"
                     data-title="{{str_removeallvisible}}"
-                    data-confirm="{{str_removeallvisibleconfirm}}">
+                    data-confirm="{{str_removeallvisibleconfirm}}"
+                    data-noneeditable="{{str_removeallnoneeditable}}">
                 {{str_removeallvisible}}
             </button>
             {{/canedit}}

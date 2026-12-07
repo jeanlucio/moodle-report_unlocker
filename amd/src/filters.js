@@ -126,7 +126,15 @@ export const init = () => {
                 return;
             }
             const title = removeAllBtn.dataset.title || '';
-            const body = (removeAllBtn.dataset.confirm || '').replace('{count}', visibleConds.length);
+            // An entry the user may not change is shown frozen, without a remove box: only the others count.
+            const checkboxes = visibleConds
+                .map(cond => cond.querySelector('input[name$="_remove"][type="checkbox"]'))
+                .filter(checkbox => checkbox);
+            if (!checkboxes.length) {
+                Notification.alert(title, removeAllBtn.dataset.noneeditable || '');
+                return;
+            }
+            const body = (removeAllBtn.dataset.confirm || '').replace('{count}', checkboxes.length);
 
             (async() => {
                 try {
@@ -137,17 +145,12 @@ export const init = () => {
                     modal.setSaveButtonText(yesStr);
                     modal.getRoot().on(ModalEvents.save, e => {
                         e.preventDefault();
-                        visibleConds.forEach(cond => {
-                            const checkbox = cond.querySelector('input[name$="_remove"][type="checkbox"]');
-                            if (checkbox) {
-                                checkbox.checked = true;
-                            }
+                        checkboxes.forEach(checkbox => {
+                            checkbox.checked = true;
                         });
                         modal.destroy();
-                        const form = document.querySelector('form.mform');
-                        if (form) {
-                            form.submit();
-                        }
+                        // The form of the remove boxes: the page may hold other forms first, such as the global search.
+                        checkboxes[0].form.submit();
                     });
                     modal.show();
                 } catch (e) {

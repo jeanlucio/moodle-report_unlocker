@@ -496,6 +496,7 @@ $filterdata = [
     'str_filterbysection'           => get_string('filterbysection', 'report_unlocker'),
     'str_filterbytype'              => get_string('filterbytype', 'report_unlocker'),
     'str_nodateconditions_filtered' => get_string('nodateconditions_filtered', 'report_unlocker'),
+    'str_removeallnoneeditable'     => get_string('removeallnoneeditable', 'report_unlocker'),
     'str_removeallvisible'          => get_string('removeallvisible', 'report_unlocker'),
     'str_removeallvisibleconfirm'   => get_string('removeallvisibleconfirm', 'report_unlocker'),
     'str_search'                    => get_string('search', 'report_unlocker'),

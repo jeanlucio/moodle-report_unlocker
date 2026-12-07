@@ -127,6 +127,7 @@ $string['profilecustomfields'] = 'Custom profile fields';
 $string['profilefieldnotfound'] = 'Profile field not found ({$a})';
 $string['profilestandardfields'] = 'Standard user fields';
 $string['profilevalue'] = 'Value';
+$string['removeallnoneeditable'] = 'None of the visible restrictions can be removed: you may not change these activities or sections.';
 $string['removeallvisible'] = 'Remove all visible';
 $string['removeallvisibleconfirm'] = 'Mark {count} visible restriction(s) for removal and save all changes?';
 $string['removecondition'] = 'Remove this restriction';
