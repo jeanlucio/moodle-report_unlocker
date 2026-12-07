@@ -4,6 +4,49 @@ All notable changes to this plugin are documented here.
 
 ---
 
+## [v1.1.0] — 2026-12-07
+
+### Added
+- Restriction changes, from the report or the AI assistant, are recorded in the course logs
+  as editing the activity or section in Moodle records them.
+- Users who may view the report but not edit restrictions (by default, non-editing teachers)
+  see the restrictions read-only, without save or remove controls.
+- The AI assistant asks for the site's AI usage policy to be accepted before it answers.
+- Restrictions changed by someone else after the report was opened are no longer overwritten:
+  those entries are kept and named in a warning, and the rest of the page is saved. An AI
+  change is applied only if the restriction still matches what its preview showed.
+
+### Changed
+- The report respects Moodle's rights to edit each activity and section: entries the user may
+  not change are shown frozen, are left out of the save and of "Remove all visible", and are
+  not shown to the AI assistant.
+- The course and activity "Allow AI tools" setting now turns the assistant off whatever AI
+  source is configured, the AI Hub included.
+- Profile restriction values are no longer sent to the AI provider.
+- PlayerHUD items and classes are read through the PlayerHUD block's API (block v1.11.0 or
+  later). A disabled item is listed and marked as such.
+- The grade item list matches the core restriction form: course and category totals are
+  offered, and an activity's own grade items are not.
+- Section restrictions are saved through the course format API, and a subsection keeps the
+  same restrictions on its activity and its section.
+- The report loads much faster on large courses: a course with 400 restricted activities
+  went from over 20 seconds and 16 MB of HTML to a few seconds.
+- Restriction types, unnamed sections and the AI preview use the labels Moodle shows.
+
+### Fixed
+- Saving the report no longer changes conditions nobody touched: stored values missing from a
+  list keep their own option, dates with seconds are kept, and unchanged activities are not
+  rewritten.
+- Grade bounds and profile values are checked as the core forms check them; an empty profile
+  value is refused.
+- AI changes are validated per condition type before the preview and again before they are
+  written, and several changes to the same activity are all applied.
+- "Remove all visible" counts only the restrictions the user may remove, and works when the
+  global search is enabled.
+- Names with "&" or multilang filters are shown correctly, and accented names can be searched.
+- The AI assistant modal works on Moodle 4.5, keeps keyboard focus after a reply, and sends
+  one request per message.
+
 ## [v1.0.6] — 2026-09-25
 
 ### Confirmed
