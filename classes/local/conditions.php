@@ -284,8 +284,6 @@ class conditions {
      * @return array Nested array: [optgroup_label => [value => label]], labels in plain text.
      */
     public static function get_profile_fields(): array {
-        global $DB;
-
         // Source the standard field list from the core availability_profile
         // condition so the report offers exactly the fields core can restrict on
         // (and uses the same display names). Avoids offering unsupported fields or
@@ -295,12 +293,14 @@ class conditions {
             $stdfields['sf:' . $shortname] = $label;
         }
 
-        $customrows = $DB->get_records('user_info_field', null, 'sortorder, name', 'id, shortname, name');
-        $cffields   = [];
-        $context    = \context_system::instance();
-        foreach ($customrows as $cf) {
+        // Core's own list leaves out the field types it cannot evaluate (a text area): a restriction on
+        // one of them would be met by nobody, or by everybody when negated.
+        $cffields = [];
+        $context  = \context_system::instance();
+        foreach (\availability_profile\condition::get_custom_profile_fields() as $cf) {
             $cffields['cf:' . $cf->shortname] = text::plain_string($cf->name, $context);
         }
+        \core_collator::asort($cffields);
 
         $stdfieldslabel  = get_string('profilestandardfields', 'report_unlocker');
         $customfieldslabel = get_string('profilecustomfields', 'report_unlocker');
@@ -400,7 +400,8 @@ class conditions {
      * Returns all course modules that have at least one access condition.
      *
      * An entry is editable when the current user may edit the activity itself, as core asks before
-     * its restrictions can be changed (moodle/course:manageactivities in the module).
+     * its restrictions can be changed (moodle/course:manageactivities in the module). An activity
+     * being deleted (waiting for cron) is left out, as the course page no longer shows it.
      *
      * @param int $courseid The course ID.
      * @return array List of module data, each with keys: type, id, name, modname, sectionnum, op, show, conditions,
@@ -411,6 +412,9 @@ class conditions {
         $results = [];
 
         foreach ($modinfo->cms as $cm) {
+            if (!empty($cm->deletioninprogress)) {
+                continue;
+            }
             $conditions = self::parse_all($cm->availability);
             if (empty($conditions)) {
                 continue;

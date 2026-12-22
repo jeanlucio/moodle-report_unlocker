@@ -187,7 +187,7 @@ class ai_apply extends external_api {
     /**
      * Returns every top-level condition of the given modules or sections of a course.
      *
-     * Records from another course are left out, so their changes are dropped.
+     * Records from another course, and activities being deleted, are left out, so their changes are dropped.
      *
      * @param string $table Either 'course_modules' or 'course_sections'.
      * @param int $courseid Course ID.
@@ -206,10 +206,15 @@ class ai_apply extends external_api {
 
         [$insql, $params] = $DB->get_in_or_equal($ids, SQL_PARAMS_NAMED, 'id');
         $params['course'] = $courseid;
-        $records = $DB->get_records_sql(
-            "SELECT id, availability FROM {{$table}} WHERE course = :course AND id $insql",
-            $params
-        );
+        $select = "course = :course AND id $insql";
+        $fields = 'id, availability';
+        if ($table === 'course_modules') {
+            // An activity being deleted is no longer one the report lists or changes.
+            $select .= ' AND deletioninprogress = 0';
+            $records = $DB->get_records_select('course_modules', $select, $params, '', $fields);
+        } else {
+            $records = $DB->get_records_select('course_sections', $select, $params, '', $fields);
+        }
 
         $conds = [];
         foreach ($records as $record) {

@@ -197,6 +197,27 @@ final class ai_apply_test extends \advanced_testcase {
     }
 
     /**
+     * A change previewed before the activity was deleted is dropped while the deletion waits for cron.
+     */
+    public function test_change_to_an_activity_being_deleted_is_dropped(): void {
+        global $DB;
+        $this->resetAfterTest();
+
+        $conditions = [['type' => 'date', 'd' => '>=', 't' => 1000000]];
+        [$course, $cmid] = $this->create_course_with_conditions($conditions);
+        $delete = $this->with_fingerprints([
+            ['target' => 'module', 'id' => $cmid, 'condition_index' => 0, 'action' => 'delete'],
+        ]);
+        // The flag course_delete_module() sets when it leaves the deletion to cron.
+        $DB->set_field('course_modules', 'deletioninprogress', 1, ['id' => $cmid]);
+        rebuild_course_cache($course->id, true);
+
+        $this->apply($course->id, $delete);
+
+        $this->assertSame($conditions, $this->get_conditions($cmid));
+    }
+
+    /**
      * A change without the fingerprint of the previewed condition is refused.
      */
     public function test_change_without_fingerprint_is_refused(): void {

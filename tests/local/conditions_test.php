@@ -564,6 +564,7 @@ final class conditions_test extends \advanced_testcase {
      */
     public function test_get_profile_fields_includes_custom_fields_when_present(): void {
         $this->resetAfterTest();
+        \availability_profile\condition::wipe_static_cache();
         global $DB;
 
         $DB->insert_record('user_info_field', (object) [
@@ -598,10 +599,58 @@ final class conditions_test extends \advanced_testcase {
     }
 
     /**
+     * A text area field is not offered: core cannot evaluate a restriction on it.
+     */
+    public function test_get_profile_fields_leaves_out_fields_core_cannot_evaluate(): void {
+        $this->resetAfterTest();
+        \availability_profile\condition::wipe_static_cache();
+        $this->getDataGenerator()->create_custom_profile_field(
+            ['shortname' => 'studentid', 'name' => 'Student ID', 'datatype' => 'text']
+        );
+        $this->getDataGenerator()->create_custom_profile_field(
+            ['shortname' => 'biography', 'name' => 'Biography', 'datatype' => 'textarea']
+        );
+
+        $custom = conditions::get_profile_fields()[get_string('profilecustomfields', 'report_unlocker')];
+
+        $this->assertSame(['cf:studentid' => 'Student ID'], $custom);
+    }
+
+    /**
+     * An activity waiting to be deleted is not listed, as the course page no longer shows it.
+     */
+    public function test_get_module_conditions_leaves_out_activities_being_deleted(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        // With the recycle bin on, core leaves the deletion to cron.
+        set_config('coursebinenable', 1, 'tool_recyclebin');
+        $course = $this->getDataGenerator()->create_course();
+        $avail  = $this->avail(['type' => 'date', 'd' => '>=', 't' => 1000000]);
+        $kept    = $this->getDataGenerator()->create_module('assign', ['course' => $course->id]);
+        $deleted = $this->getDataGenerator()->create_module('assign', ['course' => $course->id]);
+        foreach ([$kept, $deleted] as $mod) {
+            $DB->set_field('course_modules', 'availability', $avail, ['id' => $mod->cmid]);
+        }
+        rebuild_course_cache($course->id, true);
+
+        // Course_delete_module() is deprecated from Moodle 5.2, where the format action replaces it.
+        if (method_exists(\core_courseformat\local\cmactions::class, 'delete')) {
+            \core_courseformat\formatactions::cm($course->id)->delete($deleted->cmid, true);
+        } else {
+            course_delete_module($deleted->cmid, true);
+        }
+
+        $this->assertEquals(1, $DB->get_field('course_modules', 'deletioninprogress', ['id' => $deleted->cmid]));
+        $this->assertSame([(int) $kept->cmid], array_column(conditions::get_module_conditions($course->id), 'id'));
+    }
+
+    /**
      * Only one optgroup is returned when there are no custom fields.
      */
     public function test_get_profile_fields_returns_single_group_when_no_custom_fields(): void {
         $this->resetAfterTest();
+        \availability_profile\condition::wipe_static_cache();
 
         $result = conditions::get_profile_fields();
 
@@ -647,6 +696,7 @@ final class conditions_test extends \advanced_testcase {
         $field = $generator->create_custom_profile_field([
             'datatype' => 'text', 'shortname' => 'code', 'name' => 'Code & ID',
         ]);
+        \availability_profile\condition::wipe_static_cache();
         rebuild_course_cache($course->id, true);
 
         $this->assertSame('Alpha & co', conditions::get_groups($course->id)[$group->id]);
