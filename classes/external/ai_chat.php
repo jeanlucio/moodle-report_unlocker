@@ -46,7 +46,8 @@ class ai_chat extends external_api {
     public static function execute_parameters(): external_function_parameters {
         return new external_function_parameters([
             'courseid' => new external_value(PARAM_INT, 'Course ID'),
-            'message'  => new external_value(PARAM_TEXT, 'Teacher message'),
+            // Plain text that may hold "<" ("grade <60"), which PARAM_TEXT refuses.
+            'message'  => new external_value(PARAM_RAW, 'Teacher message'),
         ]);
     }
 
@@ -107,15 +108,17 @@ class ai_chat extends external_api {
      * @return external_single_structure
      */
     public static function execute_returns(): external_single_structure {
+        // The texts are plain and the page shows them as text. PARAM_TEXT would refuse the whole answer
+        // for a "<" in the summary or in the name of an activity.
         return new external_single_structure([
-            'summary'     => new external_value(PARAM_TEXT, 'Human-readable summary of proposed changes'),
+            'summary'     => new external_value(PARAM_RAW, 'Human-readable summary of proposed changes'),
             'preview'     => new external_multiple_structure(
                 new external_single_structure([
-                    'entry_name'   => new external_value(PARAM_TEXT, 'Activity or section name'),
-                    'section_name' => new external_value(PARAM_TEXT, 'Section name'),
-                    'cond_label'   => new external_value(PARAM_TEXT, 'Condition type label'),
-                    'cond_summary' => new external_value(PARAM_TEXT, 'Condition description'),
-                    'new_summary'  => new external_value(PARAM_TEXT, 'Proposed new value (empty for deletions)'),
+                    'entry_name'   => new external_value(PARAM_RAW, 'Activity or section name'),
+                    'section_name' => new external_value(PARAM_RAW, 'Section name'),
+                    'cond_label'   => new external_value(PARAM_RAW, 'Condition type label'),
+                    'cond_summary' => new external_value(PARAM_RAW, 'Condition description'),
+                    'new_summary'  => new external_value(PARAM_RAW, 'Proposed new value (empty for deletions)'),
                     'action'       => new external_value(PARAM_ALPHA, 'Action: delete or update'),
                 ]),
                 'Preview rows'

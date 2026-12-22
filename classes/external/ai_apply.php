@@ -28,6 +28,7 @@ use core_external\external_api;
 use core_external\external_function_parameters;
 use core_external\external_single_structure;
 use core_external\external_value;
+use report_unlocker\ai\assistant;
 use report_unlocker\local\ai_updates;
 use report_unlocker\local\condition_writer;
 use report_unlocker\local\conditions;
@@ -91,20 +92,22 @@ class ai_apply extends external_api {
             if (!is_array($change)) {
                 continue;
             }
-            $target = (string) ($change['target'] ?? '');
-            $id     = (int) ($change['id'] ?? 0);
-            $index  = (int) ($change['condition_index'] ?? 0);
-            $action = (string) ($change['action'] ?? '');
+            $target = $change['target'] ?? '';
+            $id     = assistant::to_int($change['id'] ?? 0);
+            $index  = assistant::to_int($change['condition_index'] ?? 0);
+            $action = $change['action'] ?? '';
 
             if (
-                !in_array($target, $validtargets, true)
+                $index === null
+                || !in_array($target, $validtargets, true)
                 || $id <= 0
                 || !in_array($action, $validactions, true)
             ) {
                 continue;
             }
 
-            $fingerprints[$target][$id][$index] = (string) ($change['fingerprint'] ?? '');
+            $fingerprint = $change['fingerprint'] ?? '';
+            $fingerprints[$target][$id][$index] = is_string($fingerprint) ? $fingerprint : '';
             $grouped[$target][$id] ??= ['removals' => [], 'updates' => []];
             if ($action === 'delete') {
                 $grouped[$target][$id]['removals'][] = $index;

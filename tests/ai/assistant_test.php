@@ -371,6 +371,34 @@ final class assistant_test extends \advanced_testcase {
     }
 
     /**
+     * Valid JSON of another shape raises nothing: what is not of the expected type is left out, so
+     * an array is never read as the text "Array" or as the condition index 1.
+     */
+    public function test_parse_response_takes_only_expected_types(): void {
+        $this->resetAfterTest();
+        $course = $this->getDataGenerator()->create_course();
+        $assistant = new assistant($course->id);
+        $parse = new \ReflectionMethod($assistant, 'parse_response');
+
+        [$summary, $changes] = $parse->invoke($assistant, json_encode(['summary' => ['a', 'b'], 'changes' => 'none']));
+        $this->assertSame('', $summary);
+        $this->assertSame([], $changes);
+
+        $delete = ['target' => 'module', 'id' => 4, 'condition_index' => 0, 'action' => 'delete'];
+        $update = ['action' => 'update'] + $delete;
+        [, $changes] = $parse->invoke($assistant, json_encode(['changes' => [
+            'no change needed',
+            ['condition_index' => [2]] + $delete,
+            ['id' => [4]] + $delete,
+            ['target' => ['module']] + $delete,
+            $update + ['updates' => 'min 60'],
+            $update + ['updates' => ['datetime' => ['2026-06-30 15:40']]],
+            ['id' => '4', 'condition_index' => '2'] + $delete,
+        ]]));
+        $this->assertSame([['target' => 'module', 'id' => 4, 'condition_index' => 2, 'action' => 'delete']], $changes);
+    }
+
+    /**
      * A response that is not a JSON object is refused with the plugin's own error.
      */
     public function test_parse_response_refuses_text_that_is_not_json(): void {

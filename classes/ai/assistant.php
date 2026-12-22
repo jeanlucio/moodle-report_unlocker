@@ -355,16 +355,21 @@ class assistant {
             throw new \moodle_exception('ai_parse_failed', 'report_unlocker');
         }
 
-        $summary = (string) ($decoded['summary'] ?? '');
+        // The model may answer with valid JSON of another shape: take only the expected types.
+        $summary = is_string($decoded['summary'] ?? null) ? $decoded['summary'] : '';
+        $rawchanges = is_array($decoded['changes'] ?? null) ? $decoded['changes'] : [];
         $changes = [];
 
-        foreach (($decoded['changes'] ?? []) as $raw) {
-            $target = (string) ($raw['target'] ?? '');
-            $id     = (int) ($raw['id'] ?? 0);
-            $index  = (int) ($raw['condition_index'] ?? 0);
-            $action = (string) ($raw['action'] ?? '');
+        foreach ($rawchanges as $raw) {
+            if (!is_array($raw)) {
+                continue;
+            }
+            $target = $raw['target'] ?? '';
+            $id     = self::to_int($raw['id'] ?? 0);
+            $index  = self::to_int($raw['condition_index'] ?? 0);
+            $action = $raw['action'] ?? '';
 
-            if (!in_array($target, ['module', 'section'], true)) {
+            if ($index === null || !in_array($target, ['module', 'section'], true)) {
                 continue;
             }
             if ($id <= 0) {
@@ -373,7 +378,7 @@ class assistant {
             if (!in_array($action, ['delete', 'update'], true)) {
                 continue;
             }
-            if ($action === 'update' && empty($raw['updates'])) {
+            if ($action === 'update' && (empty($raw['updates']) || !is_array($raw['updates']))) {
                 continue;
             }
 
@@ -384,11 +389,12 @@ class assistant {
                 'action'          => $action,
             ];
             if ($action === 'update') {
-                $updates = (array) $raw['updates'];
+                $updates = $raw['updates'];
                 // Convert the AI's human date into a Unix timestamp server-side, so the
                 // model never has to compute an epoch. An unparseable date drops the change.
                 if (isset($updates['datetime'])) {
-                    $timestamp = $this->datetime_to_timestamp((string) $updates['datetime']);
+                    $datetime = $updates['datetime'];
+                    $timestamp = is_string($datetime) ? $this->datetime_to_timestamp($datetime) : null;
                     unset($updates['datetime']);
                     if ($timestamp === null) {
                         continue;
@@ -401,6 +407,19 @@ class assistant {
         }
 
         return [$summary, $changes];
+    }
+
+    /**
+     * Reads an integer from decoded JSON, without PHP's casts (an array would become 1).
+     *
+     * @param mixed $value The decoded value.
+     * @return int|null The integer, or null when the value is not an integer or a string of digits.
+     */
+    public static function to_int(mixed $value): ?int {
+        if (is_int($value)) {
+            return $value;
+        }
+        return is_string($value) && ctype_digit($value) ? (int) $value : null;
     }
 
     /**
