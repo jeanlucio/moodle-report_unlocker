@@ -4,6 +4,20 @@ All notable changes to this plugin are documented here.
 
 ---
 
+## [v1.1.1] — 2026-12-23
+
+### Fixed
+- Custom profile fields that Moodle cannot evaluate in a restriction, such as a text area, are
+  no longer offered. A restriction on one of them was met by no student.
+- Activities being deleted (waiting for cron) no longer appear in the report or in the AI
+  assistant, and an AI change previewed before the deletion is not applied to them.
+- The AI assistant no longer refuses a message, a summary or an activity name holding "<"
+  followed by a character, as in "grade <60".
+- An AI answer in an unexpected format no longer shows "Array" as the summary or points a change
+  at another condition.
+
+---
+
 ## [v1.1.0] — 2026-12-07
 
 ### Added
