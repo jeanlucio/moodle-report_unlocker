@@ -25,6 +25,8 @@ restriction types plus PlayerHUD — instead of opening each activity's settings
 screenshots, the restriction type reference, integrations, the full test suite (225 PHPUnit
 cases + a 27-scenario Behat suite) with coverage, and security details.
 
+🎬 **[Video walkthrough (YouTube)](https://youtu.be/LxKCW16DiKc)** — quick 2.5-minute overview of the plugin ([also in Portuguese](https://youtu.be/ltN9hXyvHhg)).
+
 ### 📦 Requirements
 
 | Component | Version |
@@ -73,6 +75,8 @@ por uma.
 funcionalidades, capturas de tela, referência de tipos de restrição, integrações, a suíte
 completa de testes (225 casos PHPUnit + suíte Behat com 27 cenários) com cobertura, e detalhes
 de segurança.
+
+🎬 **[Vídeo demonstrativo (YouTube)](https://youtu.be/ltN9hXyvHhg)** — visão geral de 2,5 minutos do plugin ([também em inglês](https://youtu.be/LxKCW16DiKc)).
 
 ### 📦 Requisitos
 

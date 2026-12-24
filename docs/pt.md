@@ -27,6 +27,11 @@ filtrável — reduzindo tempo de configuração e melhorando a visibilidade.
 
 <p class="page-hint">👈 Use a barra lateral para ir a qualquer seção desta página.</p>
 
+<div class="video-embed">
+  <iframe src="https://www.youtube-nocookie.com/embed/ltN9hXyvHhg" title="Unlocker — Demonstração do plugin para Moodle (Português)" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
+</div>
+<p class="video-caption">🎬 <a href="https://youtu.be/ltN9hXyvHhg" target="_blank" rel="noopener">Assistir no YouTube (Português)</a> · <a href="https://youtu.be/LxKCW16DiKc" target="_blank" rel="noopener">Watch in English</a></p>
+
 ---
 
 <span id="screenshots"></span>
